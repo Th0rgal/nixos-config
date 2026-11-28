@@ -14,6 +14,7 @@
 }:
 let
   inherit (inventory) user;
+  ledgerLiveDesktop = pkgs.callPackage ../../pkgs/ledger-live-desktop.nix { };
   rencal = pkgs.callPackage ../../pkgs/rencal.nix { };
   secretPath = config.thomas.secrets.path;
   wrapElectron = config.thomas.workstation.wrapElectronForContainer;
@@ -233,6 +234,8 @@ in
       libsecret
       turbo-lean
       murmure
+      (maybeWrapElectron ledgerLiveDesktop [ "ledger-live-desktop" ])
+      sparrow
       (maybeWrapElectron orb-desktop [
         "orb"
         "orb-desktop"

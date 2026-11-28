@@ -101,6 +101,11 @@ in
   # YubiKey PIV SSH agent for the Paloma fleet admin key (`thomas-yubikey-admin`).
   services.yubikey-agent.enable = true;
 
+  # Hardware wallet USB/HID udev permissions for Ledger Wallet (Ledger Live),
+  # Sparrow Wallet, and browser WebHID/WebUSB (Coldcard, Trezor, BitBox02, Jade).
+  hardware.ledger.enable = true;
+  services.udev.packages = [ pkgs.sparrow ];
+
   # Keep Apple M2 ISO physical `~`/`` ` `` key next to Left Shift (<TLDE>) instead of
   # hid_apple's automatic ISO swap, without altering Stage-1 LUKS passphrase entry.
   # Also ensure `/etc/nixos` points to the live `nixos-config` repo if missing.

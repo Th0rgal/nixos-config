@@ -227,6 +227,11 @@ in
       "x-scheme-handler/tg" = [ "org.telegram.desktop.desktop" ];
       "x-scheme-handler/tonsite" = [ "org.telegram.desktop.desktop" ];
       "x-scheme-handler/ton" = [ "org.telegram.desktop.desktop" ];
+      "x-scheme-handler/ledgerlive" = [ "ledger-live-desktop.desktop" ];
+      "x-scheme-handler/ledgerwallet" = [ "ledger-live-desktop.desktop" ];
+      "x-scheme-handler/bitcoin" = [ "sparrow-desktop.desktop" ];
+      "application/psbt" = [ "sparrow-desktop.desktop" ];
+      "application/bitcoin-transaction" = [ "sparrow-desktop.desktop" ];
       "application/vnd.anthropic.mcpb" = [ "com.anthropic.Claude.desktop" ];
       "application/vnd.anthropic.skill" = [ "com.anthropic.Claude.desktop" ];
     }
