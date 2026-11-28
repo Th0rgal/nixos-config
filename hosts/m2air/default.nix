@@ -15,6 +15,7 @@ in
 {
   imports = [
     ../common/workstation.nix
+    ../common/orb-node.nix
     ./hardware.nix
     ./bench.nix
     ./gnosisvpn.nix
@@ -22,6 +23,12 @@ in
   ];
 
   networking.hostName = "m2air";
+
+  services.orb-node = {
+    enable = true;
+    deviceKind = "laptop";
+    binaryPath = "/home/thomas/.local/bin/sandboxed-node";
+  };
 
   omarchnix = {
     # Live systemd job tree on the boot console (also answers the LUKS prompt).

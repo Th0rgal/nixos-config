@@ -9,11 +9,18 @@
 {
   imports = [
     ../common/workstation.nix
+    ../common/orb-node.nix
     ./hardware.nix
     ./bonsai.nix
   ];
 
   networking.hostName = "razr";
+
+  services.orb-node = {
+    enable = true;
+    deviceKind = "phone";
+    binaryPath = "/home/thomas/.local/bin/sandboxed-node";
+  };
 
   omarchnix.mesh =
     inventory.meshByHost.razr or {
