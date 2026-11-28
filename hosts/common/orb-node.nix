@@ -44,41 +44,88 @@ in
 
     environmentFile = lib.mkOption {
       type = lib.types.str;
-      default = "/etc/orb-node.env";
-      description = "Optional environment file containing ORB_NODE_TOKEN (provisioned via sops-nix).";
+      default = config.thomas.secrets.path "orb_node_env" "/etc/orb-node.env";
+      description = "Environment file containing SANDBOXED_NODE_TOKEN (provisioned via sops-nix).";
+    };
+
+    bind = lib.mkOption {
+      type = lib.types.str;
+      default = "127.0.0.1:4190";
+      description = "Address:port to bind sandboxed-node on (use wg-leanmesh0 IP for Core dispatch).";
+    };
+
+    meshInterface = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional mesh interface (e.g. wg-leanmesh0) to open for Core dispatch.";
+    };
+
+    allowCoreFrom = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional Core IPv4 address (e.g. 10.88.0.1) allowed to reach the node port on meshInterface.";
     };
   };
 
-  config = lib.mkIf cfg.enable {
-    systemd.services.orb-node = {
-      description = "Orb remote runner node (${cfg.nodeId} · ${cfg.deviceKind})";
-      wantedBy = [ "multi-user.target" ];
-      after = [ "network-online.target" ];
-      wants = [ "network-online.target" ];
-      environment = {
-        SANDBOXED_NODE_CORE_URL = cfg.coreUrl;
-        SANDBOXED_NODE_ID = cfg.nodeId;
-        SANDBOXED_NODE_LABELS = "device:${cfg.deviceKind},arch:${pkgs.stdenv.hostPlatform.parsed.cpu.name}";
-        SANDBOXED_NODE_WORK_DIR = "/home/thomas/.local/share/orb-node";
-        SANDBOXED_NODE_CAPACITY = "2";
-        SANDBOXED_NODE_BIND = "127.0.0.1:4190";
-        HOME = "/home/thomas";
-      };
-      serviceConfig = {
-        User = "thomas";
-        Group = "users";
-        EnvironmentFile = "-${cfg.environmentFile}";
-        ExecStart = pkgs.writeShellScript "orb-node-start" ''
-          set -euo pipefail
-          if [ ! -x "${cfg.binaryPath}" ]; then
-            echo "orb-node binary not found at ${cfg.binaryPath}; waiting for provisioning" >&2
-            exit 0
-          fi
-          exec "${cfg.binaryPath}"
+  config = lib.mkIf cfg.enable (
+    let
+      bindPort = lib.last (lib.splitString ":" cfg.bind);
+    in
+    {
+      networking.firewall = lib.mkIf (cfg.meshInterface != null && cfg.allowCoreFrom != null) {
+        extraCommands = lib.mkAfter ''
+          iptables -w -A nixos-fw -i ${cfg.meshInterface} -s ${cfg.allowCoreFrom} -p tcp --dport ${bindPort} -j nixos-fw-accept
         '';
-        Restart = "on-failure";
-        RestartSec = "5s";
+        extraStopCommands = lib.mkAfter ''
+          iptables -w -D nixos-fw -i ${cfg.meshInterface} -s ${cfg.allowCoreFrom} -p tcp --dport ${bindPort} -j nixos-fw-accept 2>/dev/null || true
+        '';
       };
-    };
-  };
+
+      systemd.services.orb-node = {
+        description = "Orb remote runner node (${cfg.nodeId} · ${cfg.deviceKind})";
+        wantedBy = [ "multi-user.target" ];
+        after = [
+          "network-online.target"
+        ]
+        ++ lib.optional (cfg.meshInterface == "wg-leanmesh0") "lean-mesh-paloma.service";
+        wants = [ "network-online.target" ];
+        unitConfig.ConditionPathExists = cfg.environmentFile;
+        path = [
+          pkgs.sqlite
+          pkgs.python3
+          pkgs.git
+          pkgs.bash
+          pkgs.curl
+          pkgs.gnutar
+          pkgs.gzip
+          "/etc/profiles/per-user/thomas"
+          "/run/current-system/sw"
+        ];
+        environment = {
+          SANDBOXED_NODE_CORE_URL = cfg.coreUrl;
+          SANDBOXED_NODE_ID = cfg.nodeId;
+          SANDBOXED_NODE_LABELS = "device:${cfg.deviceKind},arch:${pkgs.stdenv.hostPlatform.parsed.cpu.name}";
+          SANDBOXED_NODE_WORK_DIR = "/home/thomas/.local/share/orb-node";
+          SANDBOXED_NODE_CAPACITY = "2";
+          SANDBOXED_NODE_BIND = cfg.bind;
+          HOME = "/home/thomas";
+        };
+        serviceConfig = {
+          User = "thomas";
+          Group = "users";
+          EnvironmentFile = "-${cfg.environmentFile}";
+          ExecStart = pkgs.writeShellScript "orb-node-start" ''
+            set -euo pipefail
+            if [ ! -x "${cfg.binaryPath}" ]; then
+              echo "orb-node binary not found at ${cfg.binaryPath}; waiting for provisioning" >&2
+              exit 0
+            fi
+            exec "${cfg.binaryPath}"
+          '';
+          Restart = "on-failure";
+          RestartSec = "5s";
+        };
+      };
+    }
+  );
 }
