@@ -56,9 +56,12 @@ in
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       environment = {
-        ORB_CORE_URL = cfg.coreUrl;
-        ORB_NODE_ID = cfg.nodeId;
-        ORB_NODE_LABELS = "device:${cfg.deviceKind},arch:${pkgs.stdenv.hostPlatform.parsed.cpu.name}";
+        SANDBOXED_NODE_CORE_URL = cfg.coreUrl;
+        SANDBOXED_NODE_ID = cfg.nodeId;
+        SANDBOXED_NODE_LABELS = "device:${cfg.deviceKind},arch:${pkgs.stdenv.hostPlatform.parsed.cpu.name}";
+        SANDBOXED_NODE_WORK_DIR = "/home/thomas/.local/share/orb-node";
+        SANDBOXED_NODE_CAPACITY = "2";
+        SANDBOXED_NODE_BIND = "127.0.0.1:4190";
         HOME = "/home/thomas";
       };
       serviceConfig = {
