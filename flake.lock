@@ -100,11 +100,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795947873,
-        "narHash": "sha256-I2zOUZ+hEZja0itDtyEFsVc3twC+Vwj9UJx1xCZuRRg=",
+        "lastModified": 1795971448,
+        "narHash": "sha256-iQkQmduFZt56pSvdItBj88b05H9u4F+hMuOfhzl61G0=",
         "owner": "Th0rgal",
         "repo": "folio-photos",
-        "rev": "09fe728d19b66e0344775353affada16763faae5",
+        "rev": "7ae0170a16702404c71e93354bf9036ac81ebb89",
         "type": "github"
       },
       "original": {
@@ -518,11 +518,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795948494,
-        "narHash": "sha256-JGs1yZdHIOFuopO0cLhV614YBqOlTLNhp7MM+6UbRJo=",
+        "lastModified": 1795973503,
+        "narHash": "sha256-R0OeqW1vqNbu2oY8pxYiUzwi+sa2nO+fxWiJ4hkPBes=",
         "owner": "Th0rgal",
         "repo": "scribe",
-        "rev": "1410861034ab5b6a3c60967158a1071130f1ca3a",
+        "rev": "5dc48f06c7a31a2728a7ab9c6f4c45cb9390e7fd",
         "type": "github"
       },
       "original": {

@@ -123,6 +123,42 @@ let
       exec nh "''${args[@]}" -- "''${overrides[@]}" "''${extra[@]}"
     '';
   };
+
+  deploy-razr = pkgs.writeShellApplication {
+    name = "deploy-razr";
+    runtimeInputs = [
+      pkgs.android-tools
+      pkgs.nix
+      pkgs.openssh
+    ];
+    text = ''
+      set -euo pipefail
+      flake="/home/thomas/work/nixos/nixos-config"
+      locald_only=0
+      for arg in "$@"; do
+        case "$arg" in
+          --locald-only) locald_only=1 ;;
+          -h|--help)
+            echo "usage: deploy-razr [--locald-only]"
+            exit 0
+            ;;
+        esac
+      done
+      echo "deploy-razr: building razr toplevel..." >&2
+      toplevel=$(nix build --no-link --print-out-paths "$flake#nixosConfigurations.razr.config.system.build.toplevel")
+      echo "deploy-razr: built $toplevel" >&2
+      orb_core=$(nix-store -qR "$toplevel" | grep -E 'orb-core-[0-9.]+$' | head -n 1 || true)
+      if [ -n "$orb_core" ] && [ -x "$orb_core/bin/orb-locald" ]; then
+        echo "deploy-razr: pushing orb-locald to Razr via adb..." >&2
+        adb push "$orb_core/bin/orb-locald" /data/local/tmp/orb-locald >/dev/null
+        adb shell "su -c '/data/local/nixos/bin/sidesystem-ctl orb-locald stop; cat /data/local/tmp/orb-locald | /data/local/nixos/bin/droidspaces --name=razr run /bin/sh -c \"mkdir -p /home/thomas/.local/opt/orb-nightly/core/bin && cat > /home/thomas/.local/opt/orb-nightly/core/bin/orb-locald && chmod 755 /home/thomas/.local/opt/orb-nightly/core/bin/orb-locald && chown -R thomas:users /home/thomas/.local/opt\" && /data/local/nixos/bin/sidesystem-ctl orb-locald start'"
+      fi
+      if [ "$locald_only" = 1 ]; then
+        exit 0
+      fi
+      echo "deploy-razr: done (orb-locald updated; full closure at $toplevel)" >&2
+    '';
+  };
 in
 {
   users.users.${user.username} = {
@@ -144,5 +180,5 @@ in
   # Suppress noisy `warning: Git tree '...' is dirty` banners during local flake iteration.
   nix.settings.warn-dirty = lib.mkDefault false;
 
-  environment.systemPackages = [ rebuild ];
+  environment.systemPackages = [ rebuild deploy-razr ];
 }
