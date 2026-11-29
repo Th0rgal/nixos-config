@@ -67,13 +67,24 @@ stdenv.mkDerivation {
     ''}
 
     cp -r --no-preserve=mode "${appimageContents}/usr/share/icons/hicolor" "$out/share/icons/hicolor"
+    for dir in "$out/share/icons/hicolor"/*/apps; do
+      if [ -f "$dir/ledger-live-desktop.png" ]; then
+        ln -s ledger-live-desktop.png "$dir/ledger-wallet.png"
+      fi
+    done
 
     install -Dm644 "${appimageContents}/ledger-live-desktop.desktop" \
       "$out/share/applications/ledger-live-desktop.desktop"
     substituteInPlace "$out/share/applications/ledger-live-desktop.desktop" \
       --replace-fail "Exec=AppRun --no-sandbox %U" "Exec=${pname} %U"
+    # Electron on Wayland exports `app_id = ledger-wallet` (slugified from
+    # `productName = "Ledger Wallet"`), whereas the upstream AppImage desktop
+    # entry sets `StartupWMClass=Ledger Wallet`; align it so docks/launchers
+    # match the running window to this desktop entry and its icon.
     desktop-file-edit \
       --add-category=Office \
+      --set-key=StartupWMClass \
+      --set-value=ledger-wallet \
       --set-key=Keywords \
       --set-value="ledger;live;ledger-live;wallet;crypto;hardware;" \
       "$out/share/applications/ledger-live-desktop.desktop"
