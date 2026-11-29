@@ -28,6 +28,7 @@ in
     enable = true;
     deviceKind = "laptop";
     binaryPath = "/home/thomas/.local/bin/sandboxed-node";
+    extraLabels = [ "manual-only" ];
   };
 
   omarchnix = {

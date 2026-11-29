@@ -12,16 +12,16 @@ let
   # Single explicit entry point for rebuilding this machine. Stock `nixos-rebuild`
   # and `nh` stay untouched; this script only decides which inputs to pass.
   #
-  #   rebuild                 # nh os switch, using ../omarchnix if it is checked out and the latest Orb master
+  #   rebuild                 # nh os switch, using ../omarchnix if checked out and its pinned flake.lock
   #   rebuild boot|test|build|build-vm|dry
   #   rebuild --local         # skip remote builders and build locally (`--option builders ""`)
-  #   rebuild --locked        # ignore the local checkout and Orb master, build exactly flake.lock
-  #   rebuild --bump-orb      # also write Th0rgal/orb master into omarchnix's flake.lock
+  #   rebuild --locked        # ignore local checkouts, build exactly flake.lock
+  #   rebuild --bump-orb      # update omarchnix's orb input to Th0rgal/orb master
+  #   rebuild --local-orb     # override omarchnix/orb to path:/home/thomas/work/orb
   #   rebuild -- <args>       # extra arguments forwarded to nix
   #
-  # Nothing here ever edits a lock file except `--bump-orb`, and only when asked: the
-  # latest Orb comes from a build-time `--override-input omarchnix/orb`, so checkouts
-  # shared with other sessions stay untouched.
+  # Nothing here ever edits a lock file except `--bump-orb`, and only when asked: local
+  # overrides come from build-time `--override-input` flags so shared checkouts stay untouched.
   rebuild = pkgs.writeShellApplication {
     name = "rebuild";
     runtimeInputs = [
@@ -34,16 +34,25 @@ let
       flake="''${REBUILD_FLAKE:-${workDir}/nixos-config}"
       omarchnix="''${REBUILD_OMARCHNIX:-${workDir}/omarchnix}"
       scribe="''${REBUILD_SCRIBE:-/home/${user.username}/work/scribe}"
+      orb="''${REBUILD_ORB:-/home/${user.username}/work/orb}"
       verb=switch
       local_only=0
       locked=0
       bump_orb=0
+      local_orb=0
       host=""
       extra=()
 
       usage() {
-        sed -n 's/^  #   //p' "$0" 2>/dev/null || true
-        echo "usage: rebuild [switch|boot|test|build|build-vm|dry] [--host NAME] [--local] [--locked] [--bump-orb] [-- nix-args...]"
+        printf '%s\n' \
+          "usage: rebuild [switch|boot|test|build|build-vm|dry] [--host NAME] [--local] [--locked] [--bump-orb] [--local-orb] [-- nix-args...]" \
+          "" \
+          "  switch|boot|test|build|build-vm|dry   nh os action (default: switch)" \
+          "  --host NAME                           target nixosConfiguration hostname" \
+          "  --local                               skip remote builders (--option builders \"\")" \
+          "  --locked                              ignore local checkouts, build exact flake.lock" \
+          "  --bump-orb                            update omarchnix's orb input to Th0rgal/orb master" \
+          "  --local-orb                           override omarchnix/orb to path:/home/${user.username}/work/orb"
       }
 
       while [ $# -gt 0 ]; do
@@ -54,12 +63,22 @@ let
           --local) local_only=1 ;;
           --locked) locked=1 ;;
           --bump-orb) bump_orb=1 ;;
+          --local-orb) local_orb=1 ;;
           -h|--help) usage; exit 0 ;;
           --) shift; extra+=("$@"); break ;;
           *) echo "rebuild: unknown argument '$1'" >&2; usage >&2; exit 2 ;;
         esac
         shift
       done
+
+      if [ "$locked" = 1 ] && { [ "$bump_orb" = 1 ] || [ "$local_orb" = 1 ]; }; then
+        echo "rebuild: --locked cannot be combined with --bump-orb or --local-orb" >&2
+        exit 2
+      fi
+      if [ "$bump_orb" = 1 ] && [ "$local_orb" = 1 ]; then
+        echo "rebuild: --bump-orb and --local-orb cannot be combined" >&2
+        exit 2
+      fi
 
       if [ "$local_only" = 1 ]; then
         echo "rebuild: building locally (remote builders disabled)" >&2
@@ -78,15 +97,21 @@ let
           echo "rebuild: using local scribe at $scribe ($(git -C "$scribe" rev-parse --short HEAD 2>/dev/null || echo '?')$(git -C "$scribe" diff --quiet 2>/dev/null || echo ', dirty'))" >&2
           overrides+=(--override-input omarchnix/scribe "path:$scribe")
         fi
-        if [ "$bump_orb" = 0 ]; then
-          orb_ref=$(git ls-remote --exit-code https://github.com/Th0rgal/orb.git refs/heads/master)
-          read -r orb_rev _ <<<"$orb_ref"
-          echo "rebuild: using Orb master at $orb_rev (rebuild --locked builds the pinned one)" >&2
-          overrides+=(--override-input omarchnix/orb "github:Th0rgal/orb/$orb_rev")
-        fi
       elif [ "$bump_orb" = 1 ]; then
         echo "rebuild: --bump-orb needs a local omarchnix checkout at $omarchnix" >&2
         exit 2
+      fi
+
+      if [ "$local_orb" = 1 ]; then
+        if [ ! -f "$orb/flake.nix" ]; then
+          echo "rebuild: --local-orb needs an orb checkout at $orb" >&2
+          exit 2
+        fi
+        echo "rebuild: using local orb at $orb ($(git -C "$orb" rev-parse --short HEAD 2>/dev/null || echo '?')$(git -C "$orb" diff --quiet 2>/dev/null || echo ', dirty'))" >&2
+        if [ ''${#overrides[@]} -eq 0 ]; then
+          overrides+=(--no-write-lock-file)
+        fi
+        overrides+=(--override-input omarchnix/orb "path:$orb")
       fi
 
       if [ "$verb" = dry ]; then

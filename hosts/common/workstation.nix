@@ -276,6 +276,10 @@ in
       }
     ];
     nix.settings = {
+      substituters = [ "https://omarchnix-nix-cache-gra.s3.gra.io.cloud.ovh.net" ];
+      trusted-public-keys = [
+        "omarchnix-nix-cache-1:M8fGRfL4iXCG5onJ3hXe9c3/snMFHYOKSVCp/2cM7Fg="
+      ];
       builders-use-substitutes = true;
       connect-timeout = 5;
       fallback = true;
