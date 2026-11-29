@@ -39,6 +39,7 @@ let
     "${home}/Downloads"
     "${home}/.ssh"
     "${home}/.gnupg"
+    "${home}/.sparrow"
     "${home}/.config"
     "${home}/.local/share"
     "${home}/.orb"
