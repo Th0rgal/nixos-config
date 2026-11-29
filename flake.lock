@@ -93,6 +93,27 @@
         "type": "github"
       }
     },
+    "fuji-bridge": {
+      "inputs": {
+        "lean-ui": "lean-ui",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795895029,
+        "narHash": "sha256-0Jp4H+Bxouu0y9IWk4Xdjdsnub8jQwXkKzKFgMt+yLg=",
+        "owner": "Th0rgal",
+        "repo": "fuji-bridge",
+        "rev": "8ce899c97e4b2c7d90533c72ffbe8314e67ea6c7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Th0rgal",
+        "repo": "fuji-bridge",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -128,6 +149,22 @@
       "original": {
         "type": "git",
         "url": "ssh://git@github.com/Th0rgal/nixos-inventory.git"
+      }
+    },
+    "lean-ui": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794559110,
+        "narHash": "sha256-uAzCielyUbzePfaSwqIHkHtVPBIV9Sy76NurbvpSDWM=",
+        "owner": "Th0rgal",
+        "repo": "lean-ui",
+        "rev": "d0b44c5fd49db05449d8d33f6020b1fa4869a57c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Th0rgal",
+        "repo": "lean-ui",
+        "type": "github"
       }
     },
     "nix-index-database": {
@@ -228,11 +265,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1795790985,
-        "narHash": "sha256-UgDdJvlFAunRY0ik3tyTxInmSyjHr7uH0zgkBdpqgdM=",
+        "lastModified": 1795865595,
+        "narHash": "sha256-OAvd4mlFJsgEfsRBk6KLrUlaS7NJoeU5qt7Oyg/VleI=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "f7e34a52e7a2dcfda65ae69c5096552db3924df6",
+        "rev": "7d82e9bfc1aac48da9ffdac53356ea3b4f703474",
         "type": "github"
       },
       "original": {
@@ -385,11 +422,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795667888,
-        "narHash": "sha256-Jm5maKL4u+zQ+tUb3EEzE5YqOm27byGXBX9iCVcbZDc=",
+        "lastModified": 1795850762,
+        "narHash": "sha256-uDURKd6fHaTGy54UZ6sRlRTIJ3nKoOnyXvTdU6onTNQ=",
         "owner": "Th0rgal",
         "repo": "orb",
-        "rev": "539b3a70ac4dd6c4f218883a2823be1b964bd761",
+        "rev": "00ecd8b996e260b9d6240aa708f72196c686983c",
         "type": "github"
       },
       "original": {
@@ -421,6 +458,7 @@
           "omarchnix",
           "apple-silicon-support"
         ],
+        "fuji-bridge": "fuji-bridge",
         "home-manager": [
           "omarchnix",
           "home-manager"
@@ -459,11 +497,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795737929,
-        "narHash": "sha256-r3bj8px2EfnHWKVOGMf5ktH5ZNptRQ+2SulmmHyxu2s=",
+        "lastModified": 1795937826,
+        "narHash": "sha256-JUYJGDLVCK8OYbPyEE0qtsY8ufCtyJ69+UMKVcneKRU=",
         "owner": "Th0rgal",
         "repo": "scribe",
-        "rev": "f10a2ad081c1d002fb095a838ea9f4f5c4a7a896",
+        "rev": "073b6d700748bae022352a45dff34c19e3a3cd5d",
         "type": "github"
       },
       "original": {
