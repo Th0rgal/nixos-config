@@ -93,6 +93,26 @@
         "type": "github"
       }
     },
+    "folio-photos": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795947873,
+        "narHash": "sha256-I2zOUZ+hEZja0itDtyEFsVc3twC+Vwj9UJx1xCZuRRg=",
+        "owner": "Th0rgal",
+        "repo": "folio-photos",
+        "rev": "09fe728d19b66e0344775353affada16763faae5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Th0rgal",
+        "repo": "folio-photos",
+        "type": "github"
+      }
+    },
     "fuji-bridge": {
       "inputs": {
         "lean-ui": "lean-ui",
@@ -265,11 +285,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1795865595,
-        "narHash": "sha256-OAvd4mlFJsgEfsRBk6KLrUlaS7NJoeU5qt7Oyg/VleI=",
+        "lastModified": 1795948560,
+        "narHash": "sha256-kM5b3XDaydSpjdjb6/7sLdKxn8jHqhIV8D6MVsyesAw=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "7d82e9bfc1aac48da9ffdac53356ea3b4f703474",
+        "rev": "98758dc3860ac2701cacd5a12a4706a5dbf1f77b",
         "type": "github"
       },
       "original": {
@@ -422,11 +442,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795850762,
-        "narHash": "sha256-uDURKd6fHaTGy54UZ6sRlRTIJ3nKoOnyXvTdU6onTNQ=",
+        "lastModified": 1795948502,
+        "narHash": "sha256-jZj9boBN67eAXaqitfO/nr2wZQNhh9lf3ExItfzrJ40=",
         "owner": "Th0rgal",
         "repo": "orb",
-        "rev": "00ecd8b996e260b9d6240aa708f72196c686983c",
+        "rev": "39b0be38a84595a1537e8b871741760f06fcce3d",
         "type": "github"
       },
       "original": {
@@ -458,6 +478,7 @@
           "omarchnix",
           "apple-silicon-support"
         ],
+        "folio-photos": "folio-photos",
         "fuji-bridge": "fuji-bridge",
         "home-manager": [
           "omarchnix",
@@ -497,11 +518,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795937826,
-        "narHash": "sha256-JUYJGDLVCK8OYbPyEE0qtsY8ufCtyJ69+UMKVcneKRU=",
+        "lastModified": 1795948494,
+        "narHash": "sha256-JGs1yZdHIOFuopO0cLhV614YBqOlTLNhp7MM+6UbRJo=",
         "owner": "Th0rgal",
         "repo": "scribe",
-        "rev": "073b6d700748bae022352a45dff34c19e3a3cd5d",
+        "rev": "1410861034ab5b6a3c60967158a1071130f1ca3a",
         "type": "github"
       },
       "original": {

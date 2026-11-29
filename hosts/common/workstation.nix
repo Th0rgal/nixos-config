@@ -7,6 +7,7 @@
 # and fleet parity.
 {
   config,
+  inputs,
   lib,
   pkgs,
   inventory,
@@ -14,6 +15,7 @@
 }:
 let
   inherit (inventory) user;
+  ledgerLiveDesktop = pkgs.callPackage ../../pkgs/ledger-live-desktop.nix { };
   rencal = pkgs.callPackage ../../pkgs/rencal.nix { };
   secretPath = config.thomas.secrets.path;
   wrapElectron = config.thomas.workstation.wrapElectronForContainer;
@@ -96,6 +98,7 @@ in
   imports = [
     ./desktop.nix
     ./secrets.nix
+    inputs.fuji-bridge.nixosModules.default
   ];
 
   options.thomas.workstation = {
@@ -181,6 +184,9 @@ in
 
     programs.firefox.enable = true;
 
+    # Fujifilm X-series camera udev (`VID 0x04cb` uaccess + gvfs-gphoto2 guard) & NM Wi-Fi polkit.
+    services.fuji-bridge.enable = true;
+
     systemd.packages = [ rencal ];
     systemd.user.services.rencal-notifierd.wantedBy = [ "graphical-session.target" ];
 
@@ -233,6 +239,8 @@ in
       libsecret
       turbo-lean
       murmure
+      (maybeWrapElectron ledgerLiveDesktop [ "ledger-live-desktop" ])
+      sparrow
       (maybeWrapElectron orb-desktop [
         "orb"
         "orb-desktop"
