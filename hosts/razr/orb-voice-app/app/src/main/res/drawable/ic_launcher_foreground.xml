@@ -4,28 +4,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Outer Alabaster Frame (matching SideSystem geometry) -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M37,32 L71,32 C76,32 80,36 80,41 L80,67 C80,72 76,76 71,76 L37,76 C32,76 28,72 28,67 L28,41 C28,36 32,32 37,32 Z"
-        android:strokeWidth="1.6"
-        android:strokeColor="#FFDCE0E6" />
-
-    <!-- Elevated Dark Monolith Pane -->
-    <path
-        android:fillColor="#FF111318"
-        android:pathData="M37,38 L71,38 C73.2,38 75,39.8 75,42 L75,66 C75,68.2 73.2,70 71,70 L37,70 C34.8,70 33,68.2 33,66 L33,42 C33,39.8 34.8,38 37,38 Z" />
-
-    <!-- 5 Minimal Multi-Voice Waveform Bars -->
-    <path android:fillColor="#00000000" android:pathData="M42,50 L42,58" android:strokeWidth="2.8" android:strokeColor="#FFF4F4F5" android:strokeLineCap="round" />
-    <path android:fillColor="#00000000" android:pathData="M48,45 L48,63" android:strokeWidth="2.8" android:strokeColor="#FFF4F4F5" android:strokeLineCap="round" />
-    <path android:fillColor="#00000000" android:pathData="M54,48 L54,60" android:strokeWidth="2.8" android:strokeColor="#FF86AEE4" android:strokeLineCap="round" />
-    <path android:fillColor="#00000000" android:pathData="M60,44 L60,64" android:strokeWidth="2.8" android:strokeColor="#FFF4F4F5" android:strokeLineCap="round" />
-    <path android:fillColor="#00000000" android:pathData="M66,51 L66,57" android:strokeWidth="2.8" android:strokeColor="#FFF4F4F5" android:strokeLineCap="round" />
-
-    <!-- Live Orb Green NPU Dot -->
-    <path
-        android:fillColor="#FF10855B"
-        android:pathData="M68,44 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+    <path android:fillColor="#1B1510" android:pathData="M54,31.92 Q61.45,43.03 66.94,54.42 Q68.48,57.8 66.23,61.31 L62.16,67.64 L45.84,67.64 L41.77,61.31 Q39.52,57.8 41.06,54.42 Q46.55,43.03 54,31.92 Z" />
+    <path android:fillColor="#F4E9CF" android:pathData="M53.58,33.05 L54.42,33.05 L54.84,54.42 L53.16,54.42 Z" />
+    <path android:fillColor="#F4E9CF" android:pathData="M54,52.45 C55.79,52.45 57.23,53.9 57.23,55.69 C57.23,57.47 55.79,58.92 54,58.92 C52.21,58.92 50.77,57.47 50.77,55.69 C50.77,53.9 52.21,52.45 54,52.45 Z" />
+    <path android:fillColor="#F4E9CF" android:pathData="M44.58,69.89 L63.42,69.89 C64.35,69.89 65.11,70.65 65.11,71.58 L65.11,73.27 C65.11,74.2 64.35,74.95 63.42,74.95 L44.58,74.95 C43.65,74.95 42.89,74.2 42.89,73.27 L42.89,71.58 C42.89,70.65 43.65,69.89 44.58,69.89 Z" />
 </vector>

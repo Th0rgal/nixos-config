@@ -17,7 +17,14 @@ in
     ./core.nix
     ../modules/backup.nix
     inputs.scribe.homeManagerModules.default
+    inputs.fuji-bridge.homeManagerModules.default
   ];
+
+  programs.fuji-bridge = {
+    enable = true;
+    package = inputs.fuji-bridge.packages.${pkgs.stdenv.hostPlatform.system}.fuji-bridge;
+    photosDir = "${config.home.homeDirectory}/Pictures/fuji";
+  };
 
   programs.scribe = {
     enable = true;
@@ -31,8 +38,9 @@ in
 
   home.activation.ensureScribeNotesDir = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     mkdir -p "$HOME/Notes"
-    # Clean up legacy Folio symlinks/desktop entries if present.
-    rm -f "$HOME/.local/share/folio-app" "$HOME/.local/share/applications/folio.desktop"
+    # Clean up legacy Folio and ad-hoc local dev desktop entries now owned by Nix packages.
+    rm -f "$HOME/.local/share/folio-app" "$HOME/.local/share/applications/folio.desktop" \
+      "$HOME/.local/share/applications/fuji-bridge.desktop"
   '';
 
   # Seed `~/Pictures/Wallpapers/*.webp` from `inputs.wallpapers` on fresh VMs/workstations,

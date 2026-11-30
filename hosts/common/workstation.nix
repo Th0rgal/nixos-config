@@ -7,6 +7,7 @@
 # and fleet parity.
 {
   config,
+  inputs,
   lib,
   pkgs,
   inventory,
@@ -97,6 +98,8 @@ in
   imports = [
     ./desktop.nix
     ./secrets.nix
+    ./nix-github-token.nix
+    inputs.fuji-bridge.nixosModules.default
   ];
 
   options.thomas.workstation = {
@@ -181,6 +184,9 @@ in
     ];
 
     programs.firefox.enable = true;
+
+    # Fujifilm X-series camera udev (`VID 0x04cb` uaccess + gvfs-gphoto2 guard) & NM Wi-Fi polkit.
+    services.fuji-bridge.enable = true;
 
     systemd.packages = [ rencal ];
     systemd.user.services.rencal-notifierd.wantedBy = [ "graphical-session.target" ];
@@ -279,6 +285,10 @@ in
       }
     ];
     nix.settings = {
+      substituters = [ "https://omarchnix-nix-cache-gra.s3.gra.io.cloud.ovh.net" ];
+      trusted-public-keys = [
+        "omarchnix-nix-cache-1:M8fGRfL4iXCG5onJ3hXe9c3/snMFHYOKSVCp/2cM7Fg="
+      ];
       builders-use-substitutes = true;
       connect-timeout = 5;
       fallback = true;

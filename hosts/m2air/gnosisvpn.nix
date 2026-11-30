@@ -28,7 +28,9 @@ in
     documentation = [ "https://docs.vpn.gnosis.eth.limo/" ];
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
-    wantedBy = [ "multi-user.target" ];
+    # On-demand: do not keep the HOPR mixnet/libp2p + blokli RPC worker running 24/7
+    # at boot on battery. Start with `systemctl start gnosisvpn` or via the VPN app.
+    wantedBy = [ ];
 
     unitConfig = {
       StartLimitIntervalSec = 200;
@@ -46,8 +48,8 @@ in
       GNOSISVPN_HOPR_BLOKLI_URL = blokliUrl;
       GNOSISVPN_LOG_FILE = "/var/log/gnosisvpn/gnosisvpn.log";
       GNOSISVPN_FORCE_STATIC_ROUTING = "true";
-      RUST_LOG = "info";
-      RUST_BACKTRACE = "full";
+      RUST_LOG = "warn";
+      RUST_BACKTRACE = "0";
       XDG_DATA_DIRS = "${gnosisvpn}/share:/run/current-system/sw/share";
     };
 
@@ -98,6 +100,8 @@ in
         "/etc"
       ];
       LimitNOFILE = 65536;
+      CPUAffinity = "0-3";
+      TimerSlackNSec = "50ms";
     };
   };
 }

@@ -4,43 +4,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Outer Alabaster Frame -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M37,32 L71,32 C76,32 80,36 80,41 L80,67 C80,72 76,76 71,76 L37,76 C32,76 28,72 28,67 L28,41 C28,36 32,32 37,32 Z"
-        android:strokeWidth="1.6"
-        android:strokeColor="#FFDCE0E6" />
-
-    <!-- Left Host Rail -->
-    <path
-        android:fillColor="#FFECEEF2"
-        android:pathData="M35,38 L41,38 C42.1,38 43,38.9 43,40 L43,68 C43,69.1 42.1,70 41,70 L35,70 C33.9,70 33,69.1 33,68 L33,40 C33,38.9 33.9,38 35,38 Z" />
-
-    <!-- Right Elevated SideSystem Pane (crisp dark monolith on light theme) -->
-    <path
-        android:fillColor="#FF111318"
-        android:pathData="M49,38 L71,38 C73.2,38 75,39.8 75,42 L75,66 C75,68.2 73.2,70 71,70 L49,70 C47.3,70 46,68.7 46,67 L46,41 C46,39.3 47.3,38 49,38 Z" />
-
-    <!-- Prompt Chevron '>' -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M53.5,49.5 L59.5,54 L53.5,58.5"
-        android:strokeWidth="2.8"
-        android:strokeColor="#FFF4F4F5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-
-    <!-- Prompt Cursor Bar '_' -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M62.5,58.5 L68.5,58.5"
-        android:strokeWidth="2.8"
-        android:strokeColor="#FFF4F4F5"
-        android:strokeLineCap="round" />
-
-    <!-- Live Orb Green Status Dot -->
-    <path
-        android:fillColor="#FF10855B"
-        android:pathData="M68,44 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+    <path android:fillColor="#1B1510" android:pathData="M37.12,37.12 L49.08,37.12 C50.48,37.12 51.61,38.26 51.61,39.66 L51.61,72 C51.61,73.4 50.48,74.53 49.08,74.53 L37.12,74.53 C35.73,74.53 34.59,73.4 34.59,72 L34.59,39.66 C34.59,38.26 35.73,37.12 37.12,37.12 Z" />
+    <path android:fillColor="#F4E9CF" android:pathData="M58.92,33.47 L70.88,33.47 C72.27,33.47 73.41,34.6 73.41,36 L73.41,68.34 C73.41,69.74 72.27,70.88 70.88,70.88 L58.92,70.88 C57.52,70.88 56.39,69.74 56.39,68.34 L56.39,36 C56.39,34.6 57.52,33.47 58.92,33.47 Z" />
+    <path android:fillColor="#F4E9CF" android:pathData="M39.52,50.62 L47.11,55.83 L39.52,61.03 L39.52,57.38 L42.33,55.83 L39.52,54.28 Z" />
+    <path android:fillColor="#1B1510" android:pathData="M61.73,54.14 L68.06,54.14 C68.68,54.14 69.19,54.64 69.19,55.27 L69.19,55.97 C69.19,56.59 68.68,57.09 68.06,57.09 L61.73,57.09 C61.11,57.09 60.61,56.59 60.61,55.97 L60.61,55.27 C60.61,54.64 61.11,54.14 61.73,54.14 Z" />
 </vector>

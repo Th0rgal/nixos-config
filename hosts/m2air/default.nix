@@ -17,6 +17,7 @@ in
     ../common/workstation.nix
     ../common/orb-node.nix
     ./hardware.nix
+    ./fuse-search.nix
     ./bench.nix
     ./gnosisvpn.nix
     ./usb-tether.nix
@@ -28,6 +29,7 @@ in
     enable = true;
     deviceKind = "laptop";
     binaryPath = "/home/thomas/.local/bin/sandboxed-node";
+    extraLabels = [ "manual-only" ];
   };
 
   omarchnix = {

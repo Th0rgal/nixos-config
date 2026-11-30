@@ -31,6 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -65,6 +67,7 @@ class MainActivity : ComponentActivity() {
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 var status by remember { mutableStateOf(SideSystemStatus()) }
+                var meshStatus by remember { mutableStateOf(LeanMeshStatus()) }
                 var telemetryHistory by remember { mutableStateOf<List<TelemetrySample>>(emptyList()) }
                 var telemetryIntervalMs by remember { mutableStateOf(2_500L) }
                 var telemetryPaused by remember { mutableStateOf(false) }
@@ -100,8 +103,14 @@ class MainActivity : ComponentActivity() {
                     try {
                         hasBtPerm = SideSystemCtl.hasBluetoothPermission(context)
                         peripherals = SideSystemCtl.queryPeripherals(context)
-                        val next = SideSystemCtl.fetchStatus(context)
+                        val (next, nextMesh) = coroutineScope {
+                            val statusDeferred = async { SideSystemCtl.fetchStatus(context) }
+                            val meshDeferred = async { SideSystemCtl.fetchMeshStatus() }
+                            statusDeferred.await() to meshDeferred.await()
+                        }
+                        SideSystemStatusService.sync(context, next.containerRunning)
                         status = next
+                        meshStatus = nextMesh
                         if (!telemetryPaused) {
                             telemetryHistory = if (next.containerRunning) {
                                 (telemetryHistory + TelemetrySample(next.cpuPct, next.gpuPct, next.memPct)).takeLast(60)
@@ -366,12 +375,38 @@ class MainActivity : ComponentActivity() {
                         onCopyLogs = { text ->
                             copyToClipboard(context, "SideSystem Logs", text)
                             showNotice("Logs copied to clipboard")
+                        },
+                        onMeshConnect = {
+                            runAction("mesh_up", "Lean-Mesh connected") {
+                                SideSystemCtl.meshUp().also {
+                                    LeanMeshTileService.requestTileUpdate(context)
+                                }
+                            }
+                        },
+                        onMeshReconnect = {
+                            runAction("mesh_reconnect", "Lean-Mesh reconnected") {
+                                SideSystemCtl.meshReconnect().also {
+                                    LeanMeshTileService.requestTileUpdate(context)
+                                }
+                            }
+                        },
+                        onMeshDisconnect = {
+                            runAction("mesh_down", "Lean-Mesh disconnected") {
+                                SideSystemCtl.meshDown().also {
+                                    LeanMeshTileService.requestTileUpdate(context)
+                                }
+                            }
+                        },
+                        onCopyMeshPubkey = { pubkey ->
+                            copyToClipboard(context, "Lean-Mesh Public Key", pubkey)
+                            showNotice("Copied wg-homemesh0 public key")
                         }
                     )
                 }
 
                 DashboardScreen(
                     status = status,
+                    meshStatus = meshStatus,
                     telemetryHistory = telemetryHistory,
                     telemetryIntervalMs = telemetryIntervalMs,
                     telemetryPaused = telemetryPaused,

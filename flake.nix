@@ -36,6 +36,11 @@
     sops-nix.follows = "omarchnix/sops-nix";
     orb.follows = "omarchnix/orb";
     scribe.follows = "omarchnix/scribe";
+
+    fuji-bridge = {
+      url = "github:Th0rgal/fuji-bridge";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

@@ -62,7 +62,10 @@ seed_models = {
     "google-sonnet": {"name": "Google Sonnet 5.5"},
     "reviewer": {"name": "Reviewer"},
     "reviewer_scout": {"name": "Reviewer Scout"},
-    "obliterated": {"name": "Obliterated"},
+    "obliterated": {
+        "name": "Obliterated",
+        "limit": {"context": 1048576, "output": 32768},
+    },
     "private": {"name": "Private (Self-Hosted)"},
 }
 
@@ -101,7 +104,19 @@ if key_file.is_file() and not key_file.is_symlink():
                 low = mid.lower()
                 if any(tok in low for tok in non_chat_tokens):
                     continue
-                discovered[mid] = seed_models.get(mid, {"name": mid})
+                base_entry = dict(seed_models.get(mid, {"name": mid}))
+                if not base_entry.get("name"):
+                    base_entry["name"] = str(item.get("name") or mid)
+                ctx_lim = item.get("context_limit")
+                out_lim = item.get("output_limit")
+                limit_obj = dict(base_entry.get("limit") or {})
+                if isinstance(ctx_lim, int) and ctx_lim > 0:
+                    limit_obj["context"] = ctx_lim
+                if isinstance(out_lim, int) and out_lim > 0:
+                    limit_obj["output"] = out_lim
+                if limit_obj:
+                    base_entry["limit"] = limit_obj
+                discovered[mid] = base_entry
     except Exception:
         pass
 

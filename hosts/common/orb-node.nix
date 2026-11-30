@@ -65,6 +65,13 @@ in
       default = null;
       description = "Optional Core IPv4 address (e.g. 10.88.0.1) allowed to reach the node port on meshInterface.";
     };
+
+    extraLabels = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [ "manual-only" ];
+      description = "Additional node labels appended to SANDBOXED_NODE_LABELS (e.g. \"manual-only\").";
+    };
   };
 
   config = lib.mkIf cfg.enable (
@@ -104,7 +111,13 @@ in
         environment = {
           SANDBOXED_NODE_CORE_URL = cfg.coreUrl;
           SANDBOXED_NODE_ID = cfg.nodeId;
-          SANDBOXED_NODE_LABELS = "device:${cfg.deviceKind},arch:${pkgs.stdenv.hostPlatform.parsed.cpu.name}";
+          SANDBOXED_NODE_LABELS = lib.concatStringsSep "," (
+            [
+              "device:${cfg.deviceKind}"
+              "arch:${pkgs.stdenv.hostPlatform.parsed.cpu.name}"
+            ]
+            ++ cfg.extraLabels
+          );
           SANDBOXED_NODE_WORK_DIR = "/home/thomas/.local/share/orb-node";
           SANDBOXED_NODE_CAPACITY = "2";
           SANDBOXED_NODE_BIND = cfg.bind;
@@ -124,6 +137,10 @@ in
           '';
           Restart = "on-failure";
           RestartSec = "5s";
+          TimerSlackNSec = "50ms";
+        }
+        // lib.optionalAttrs (config.omarchnix.hardware.m2air.efficiencyCoreSteering or false) {
+          CPUAffinity = "0-3";
         };
       };
     }
