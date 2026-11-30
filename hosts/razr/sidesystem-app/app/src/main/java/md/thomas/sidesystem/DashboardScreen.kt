@@ -63,6 +63,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -305,6 +310,7 @@ private fun PhoneAndCoverLayout(
 ) {
     val horizontalPad = if (isCoverScreen) 14.dp else 20.dp
     val scrollState = rememberScrollState()
+    val dockHazeState = remember { HazeState() }
 
     Box(
         modifier = Modifier
@@ -314,6 +320,7 @@ private fun PhoneAndCoverLayout(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .hazeSource(state = dockHazeState)
                 .statusBarsPadding()
                 .verticalScroll(scrollState)
                 .padding(horizontal = horizontalPad)
@@ -369,12 +376,12 @@ private fun PhoneAndCoverLayout(
         }
 
         if (isCoverScreen) {
-            // Left-aligned floating pill dock that tucks cleanly to the left of the
-            // Motorola Razr 60 Ultra's twin bottom-right camera rings while the right
-            // side stays pure #141414 obsidian.
+            // Left-aligned floating frosted pill dock that tucks cleanly to the left of the
+            // Motorola Razr 60 Ultra's twin bottom-right camera rings.
             CoverBottomDock(
                 status = status,
                 busyAction = busyAction,
+                hazeState = dockHazeState,
                 callbacks = callbacks,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -385,6 +392,7 @@ private fun PhoneAndCoverLayout(
             StandardBottomDock(
                 status = status,
                 busyAction = busyAction,
+                hazeState = dockHazeState,
                 onOpenDisplaySettings = onOpenSettings,
                 callbacks = callbacks,
                 modifier = Modifier
@@ -805,20 +813,57 @@ private fun HairlineActionPill(
 }
 
 @Composable
+private fun SideSystemFrostedPill(
+    hazeState: HazeState?,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val pal = LocalOrbPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    val glassBg = if (pal.isDark) Color(0xFF161413) else Color(0xFFFBFAF6)
+    val glassTint = if (pal.isDark) glassBg.copy(alpha = 0.52f) else glassBg.copy(alpha = 0.70f)
+    val borderColor = if (pal.isDark) {
+        Color(0xFFEAE5DC).copy(alpha = 0.20f)
+    } else {
+        Color(0xFF171614).copy(alpha = 0.12f)
+    }
+    val hazeModifier = if (hazeState != null) {
+        val style = remember(pal.isDark) {
+            HazeStyle(
+                backgroundColor = glassBg,
+                tint = HazeTint(glassTint),
+                blurRadius = 22.dp,
+                noiseFactor = if (pal.isDark) 0.03f else 0.02f,
+            )
+        }
+        Modifier.hazeEffect(state = hazeState, style = style)
+    } else {
+        Modifier.background(glassTint)
+    }
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .then(hazeModifier)
+            .border(0.75.dp, borderColor, shape)
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun CoverBottomDock(
     status: SideSystemStatus,
     busyAction: String?,
+    hazeState: HazeState? = null,
     callbacks: DashboardCallbacks,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = OrbSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, OrbBorder),
+    SideSystemFrostedPill(
+        hazeState = hazeState,
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -862,6 +907,7 @@ private fun CoverBottomDock(
 private fun StandardBottomDock(
     status: SideSystemStatus,
     busyAction: String?,
+    hazeState: HazeState? = null,
     onOpenDisplaySettings: () -> Unit,
     callbacks: DashboardCallbacks,
     modifier: Modifier = Modifier
@@ -877,14 +923,12 @@ private fun StandardBottomDock(
         PowerProfile.FULL -> PowerProfile.ECO
     }
 
-    Surface(
-        color = OrbSurface,
-        shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, OrbBorder),
+    SideSystemFrostedPill(
+        hazeState = hazeState,
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -934,9 +978,9 @@ private fun DockIconLabelPill(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(999.dp))
             .alpha(if (enabled) 1f else 0.45f)
-            .clickable(enabled = enabled, onClick = onClick)
+            .orbPressClickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -976,9 +1020,9 @@ private fun DockTextPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(999.dp))
             .alpha(if (enabled) 1f else 0.45f)
-            .clickable(enabled = enabled, onClick = onClick)
+            .orbPressClickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {

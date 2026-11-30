@@ -63,6 +63,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
@@ -227,12 +232,14 @@ private fun CoverScreenPanel(
     val dateText = remember(nowMs) {
         SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(nowMs)).uppercase(Locale.getDefault())
     }
+    val hazeState = remember { HazeState() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Top editorial Michelangelus clock + Lilex telemetry chip
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .hazeSource(state = hazeState)
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -299,37 +306,71 @@ private fun CoverScreenPanel(
             }
         }
 
-        // Bottom-left floating pill dock (respects twin camera rings in bottom-right corner)
-        Row(
+        // Bottom-left Folio-style floating frosted pill dock (respects twin camera rings in bottom-right corner)
+        OmarchFrostedPill(
+            hazeState = hazeState,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 12.dp, end = cameraSafeEndPadding, bottom = 12.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(palette.surface)
-                .border(1.dp, palette.border, RoundedCornerShape(22.dp))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(start = 12.dp, end = cameraSafeEndPadding, bottom = 12.dp),
         ) {
-            CoverDockButton(
-                icon = Icons.Rounded.Mic,
-                tint = if (state.scribeActive) palette.red else palette.fgStrong,
-                contentDescription = "Scribe",
-                onClick = { onLaunchPackage(IslandState.PKG_SCRIBE) },
-            )
-            CoverDockButton(
-                icon = Icons.Rounded.Terminal,
-                tint = if (state.sideSystemActive) palette.green else palette.fgStrong,
-                contentDescription = "SideSystem",
-                onClick = { onLaunchPackage(IslandState.PKG_SIDESYSTEM) },
-            )
-            CoverDockButton(
-                icon = Icons.Rounded.Lens,
-                tint = if (state.overlayRunning) palette.green else palette.fgMuted,
-                contentDescription = "Toggle Island",
-                onClick = onToggleIsland,
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CoverDockButton(
+                    icon = Icons.Rounded.Mic,
+                    tint = if (state.scribeActive) palette.red else palette.fgStrong,
+                    contentDescription = "Scribe",
+                    onClick = { onLaunchPackage(IslandState.PKG_SCRIBE) },
+                )
+                CoverDockButton(
+                    icon = Icons.Rounded.Terminal,
+                    tint = if (state.sideSystemActive) palette.green else palette.fgStrong,
+                    contentDescription = "SideSystem",
+                    onClick = { onLaunchPackage(IslandState.PKG_SIDESYSTEM) },
+                )
+                CoverDockButton(
+                    icon = Icons.Rounded.Lens,
+                    tint = if (state.overlayRunning) palette.green else palette.fgMuted,
+                    contentDescription = "Toggle Island",
+                    onClick = onToggleIsland,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun OmarchFrostedPill(
+    hazeState: HazeState,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val palette = LocalOmarchPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    val glassBg = if (palette.isDark) Color(0xFF161413) else Color(0xFFFBFAF6)
+    val glassTint = if (palette.isDark) glassBg.copy(alpha = 0.52f) else glassBg.copy(alpha = 0.70f)
+    val borderColor = if (palette.isDark) {
+        Color(0xFFEAE5DC).copy(alpha = 0.20f)
+    } else {
+        Color(0xFF171614).copy(alpha = 0.12f)
+    }
+    val style = remember(palette.isDark) {
+        HazeStyle(
+            backgroundColor = glassBg,
+            tint = HazeTint(glassTint),
+            blurRadius = 22.dp,
+            noiseFactor = if (palette.isDark) 0.03f else 0.02f,
+        )
+    }
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .hazeEffect(state = hazeState, style = style)
+            .border(0.75.dp, borderColor, shape),
+    ) {
+        content()
     }
 }
 
@@ -341,12 +382,17 @@ private fun CoverDockButton(
     onClick: () -> Unit,
 ) {
     val palette = LocalOmarchPalette.current
+    val pillBg = if (palette.isDark) {
+        Color(0xFFEAE5DC).copy(alpha = 0.10f)
+    } else {
+        Color(0xFF171614).copy(alpha = 0.07f)
+    }
     Box(
         modifier = Modifier
             .size(38.dp)
             .clip(CircleShape)
-            .background(palette.surfaceHover)
-            .clickable(onClick = onClick),
+            .background(pillBg)
+            .orbPressClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -372,15 +418,19 @@ private fun InnerControlCenter(
 ) {
     val palette = LocalOmarchPalette.current
     val timeText = remember(nowMs) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMs)) }
+    val hazeState = remember { HazeState() }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .padding(bottom = 74.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -501,6 +551,74 @@ private fun InnerControlCenter(
             subtitle = "IBM Plex Sans · Michelangelus · Lilex",
             accent = palette.fgMuted,
             onClick = onOpenPersonalize,
+        )
+        }
+
+        // Folio-style floating frosted-glass bottom quick-action pill
+        OmarchFrostedPill(
+            hazeState = hazeState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 14.dp),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InnerDockPill(
+                    icon = Icons.Rounded.Mic,
+                    label = "Scribe",
+                    tint = if (state.scribeActive) palette.red else palette.fgStrong,
+                    onClick = { onLaunchPackage(IslandState.PKG_SCRIBE) },
+                )
+                InnerDockPill(
+                    icon = Icons.Rounded.Terminal,
+                    label = "SideSystem",
+                    tint = if (state.sideSystemActive) palette.green else palette.fgStrong,
+                    onClick = { onLaunchPackage(IslandState.PKG_SIDESYSTEM) },
+                )
+                InnerDockPill(
+                    icon = Icons.Rounded.Lens,
+                    label = if (state.overlayRunning) "Island On" else "Island",
+                    tint = if (state.overlayRunning) palette.green else palette.fgMuted,
+                    onClick = onToggleIsland,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InnerDockPill(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    val palette = LocalOmarchPalette.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .orbPressClickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            fontFamily = IbmPlexSans,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            color = palette.fgStrong,
+            maxLines = 1,
         )
     }
 }

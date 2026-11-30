@@ -113,6 +113,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -390,6 +395,7 @@ private fun OrbVoiceApp(
             val isCoverScreen = !isWideScreen &&
                 (maxHeight < 620.dp || maxWidth < 380.dp || cutoutBottom > 0.dp)
             val cameraSafeEndPadding = max(230.dp, cutoutEnd + 14.dp)
+            val navHazeState = remember { HazeState() }
 
             if (isWideScreen) {
                 WideTwoPaneLayout(
@@ -430,7 +436,8 @@ private fun OrbVoiceApp(
                         renameDraft = cur
                         renameTarget = null to idx
                     },
-                    onOpenSettings = { showSettings = true }
+                    onOpenSettings = { showSettings = true },
+                    modifier = Modifier.hazeSource(state = navHazeState)
                 )
             }
 
@@ -448,11 +455,12 @@ private fun OrbVoiceApp(
                 )
             }
 
-            // Razr 60 Ultra Cover-Screen Left-Aligned Floating Pill Dock (tucked left of twin cameras)
+            // Razr 60 Ultra Cover-Screen Left-Aligned Floating Frosted Pill Dock (tucked left of twin cameras)
             if (isCoverScreen) {
                 CoverScreenVoiceDock(
                     recState = recState,
                     activeTab = activeTab,
+                    hazeState = navHazeState,
                     onToggleRecord = ::toggleRecord,
                     onToggleTab = {
                         activeTab = when (activeTab) {
@@ -465,6 +473,18 @@ private fun OrbVoiceApp(
                         .align(Alignment.BottomStart)
                         .navigationBarsPadding()
                         .padding(start = 12.dp, end = cameraSafeEndPadding, bottom = 10.dp)
+                )
+            } else if (!isWideScreen) {
+                // Folio-style floating frosted-glass bottom pill island (Record / Translate / Notes)
+                ScribeBottomPillBar(
+                    activeTab = activeTab,
+                    notesCount = notes.size,
+                    hazeState = navHazeState,
+                    onSelect = { activeTab = it },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 14.dp)
                 )
             }
         }
@@ -814,29 +834,161 @@ private fun DynamicIslandRecordingPill(
 }
 
 @Composable
+private fun ScribeBottomPillBar(
+    activeTab: VoiceTab,
+    notesCount: Int,
+    hazeState: HazeState,
+    onSelect: (VoiceTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pal = LocalOrbPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    val glassBg = if (pal.isDark) {
+        androidx.compose.ui.graphics.Color(0xFF161413)
+    } else {
+        androidx.compose.ui.graphics.Color(0xFFFBFAF6)
+    }
+    val glassTint = if (pal.isDark) glassBg.copy(alpha = 0.52f) else glassBg.copy(alpha = 0.70f)
+    val borderColor = if (pal.isDark) {
+        androidx.compose.ui.graphics.Color(0xFFEAE5DC).copy(alpha = 0.20f)
+    } else {
+        androidx.compose.ui.graphics.Color(0xFF171614).copy(alpha = 0.12f)
+    }
+    val selectedBg = if (pal.isDark) {
+        androidx.compose.ui.graphics.Color(0xFFEAE5DC).copy(alpha = 0.14f)
+    } else {
+        androidx.compose.ui.graphics.Color(0xFF171614).copy(alpha = 0.08f)
+    }
+    val selectedBorder = if (pal.isDark) {
+        androidx.compose.ui.graphics.Color(0xFFEAE5DC).copy(alpha = 0.18f)
+    } else {
+        androidx.compose.ui.graphics.Color(0xFF171614).copy(alpha = 0.10f)
+    }
+    val style = remember(pal.isDark) {
+        HazeStyle(
+            backgroundColor = glassBg,
+            tint = HazeTint(glassTint),
+            blurRadius = 22.dp,
+            noiseFactor = if (pal.isDark) 0.03f else 0.02f,
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .hazeEffect(state = hazeState, style = style)
+            .border(0.75.dp, borderColor, shape)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            VoiceTab.entries.forEach { tab ->
+                val selected = activeTab == tab
+                val fg = when {
+                    selected -> pal.fgStrong
+                    pal.isDark -> androidx.compose.ui.graphics.Color(0xFFD2CBC0).copy(alpha = 0.72f)
+                    else -> pal.fgMuted
+                }
+                val icon = when (tab) {
+                    VoiceTab.LIVE -> Icons.Rounded.Mic
+                    VoiceTab.TRANSLATE -> Icons.Rounded.Translate
+                    VoiceTab.NOTES -> Icons.Rounded.FolderOpen
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(shape)
+                        .then(
+                            if (selected) {
+                                Modifier
+                                    .background(selectedBg)
+                                    .border(0.5.dp, selectedBorder, shape)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .orbPressClickable { onSelect(tab) }
+                        .padding(horizontal = 13.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = tab.label,
+                        tint = fg,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = tab.label,
+                        fontFamily = OrbSansFont,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = fg,
+                        maxLines = 1
+                    )
+                    if (tab == VoiceTab.NOTES && notesCount > 0) {
+                        Text(
+                            text = notesCount.toString(),
+                            fontFamily = OrbMonoFont,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = fg.copy(alpha = 0.72f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CoverScreenVoiceDock(
     recState: RecorderState,
     activeTab: VoiceTab,
+    hazeState: HazeState,
     onToggleRecord: () -> Unit,
     onToggleTab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = OrbSurface,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, if (recState.isRecording) OrbRed.copy(alpha = 0.6f) else OrbBorder),
+    val pal = LocalOrbPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    val glassBg = if (pal.isDark) {
+        androidx.compose.ui.graphics.Color(0xFF161413)
+    } else {
+        androidx.compose.ui.graphics.Color(0xFFFBFAF6)
+    }
+    val glassTint = if (pal.isDark) glassBg.copy(alpha = 0.54f) else glassBg.copy(alpha = 0.72f)
+    val borderColor = when {
+        recState.isRecording -> OrbRed.copy(alpha = 0.6f)
+        pal.isDark -> androidx.compose.ui.graphics.Color(0xFFEAE5DC).copy(alpha = 0.20f)
+        else -> androidx.compose.ui.graphics.Color(0xFF171614).copy(alpha = 0.12f)
+    }
+    val style = remember(pal.isDark) {
+        HazeStyle(
+            backgroundColor = glassBg,
+            tint = HazeTint(glassTint),
+            blurRadius = 22.dp,
+            noiseFactor = if (pal.isDark) 0.03f else 0.02f,
+        )
+    }
+
+    Box(
         modifier = modifier
+            .clip(shape)
+            .hazeEffect(state = hazeState, style = style)
+            .border(0.75.dp, borderColor, shape)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(shape)
                     .background(if (recState.isRecording) OrbRed else OrbFgStrong)
-                    .clickable(enabled = !recState.isProcessing, onClick = onToggleRecord)
+                    .orbPressClickable(enabled = !recState.isProcessing, onClick = onToggleRecord)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -867,11 +1019,16 @@ private fun CoverScreenVoiceDock(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(OrbSurfaceHover)
-                    .border(1.dp, OrbBorder, RoundedCornerShape(10.dp))
-                    .clickable(onClick = onToggleTab)
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .clip(shape)
+                    .background(
+                        if (pal.isDark) {
+                            androidx.compose.ui.graphics.Color(0xFFEAE5DC).copy(alpha = 0.12f)
+                        } else {
+                            androidx.compose.ui.graphics.Color(0xFF171614).copy(alpha = 0.08f)
+                        }
+                    )
+                    .orbPressClickable(onClick = onToggleTab)
+                    .padding(horizontal = 11.dp, vertical = 8.dp)
             ) {
                 Text(
                     text = when (activeTab) {
@@ -905,7 +1062,8 @@ private fun PhoneAndCoverBody(
     onToggleRecord: () -> Unit,
     onSelectNote: (VoiceNote) -> Unit,
     onRenameLiveSpeaker: (Int, String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val topExtraPad by animateDpAsState(
         targetValue = when {
@@ -916,7 +1074,7 @@ private fun PhoneAndCoverBody(
         label = "islandClearance"
     )
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -938,9 +1096,7 @@ private fun PhoneAndCoverBody(
 
         if (!isCoverScreen) {
             HeroRecorderCard(recState = recState, onToggleRecord = onToggleRecord)
-            Spacer(modifier = Modifier.height(14.dp))
-            SegmentedTabBar(activeTab = activeTab, notesCount = notes.size, onSelect = onSelectTab)
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         } else if (recState.isRecording) {
             WaveformBarCanvas(
                 levels = recState.levels,
@@ -961,14 +1117,14 @@ private fun PhoneAndCoverBody(
         if (activeTab == VoiceTab.LIVE || activeTab == VoiceTab.TRANSLATE) {
             LiveTranscriptStream(
                 recState = recState,
-                bottomPadding = if (isCoverScreen) 78.dp else 16.dp,
+                bottomPadding = if (isCoverScreen) 78.dp else 86.dp,
                 onRenameSpeaker = onRenameLiveSpeaker,
                 modifier = Modifier.fillMaxWidth().weight(1f)
             )
         } else {
             NotesListPane(
                 notes = notes,
-                bottomPadding = if (isCoverScreen) 78.dp else 16.dp,
+                bottomPadding = if (isCoverScreen) 78.dp else 86.dp,
                 onSelectNote = onSelectNote,
                 modifier = Modifier.fillMaxWidth().weight(1f)
             )
