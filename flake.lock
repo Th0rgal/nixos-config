@@ -93,26 +93,6 @@
         "type": "github"
       }
     },
-    "folio-photos": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1795971448,
-        "narHash": "sha256-iQkQmduFZt56pSvdItBj88b05H9u4F+hMuOfhzl61G0=",
-        "owner": "Th0rgal",
-        "repo": "folio-photos",
-        "rev": "7ae0170a16702404c71e93354bf9036ac81ebb89",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Th0rgal",
-        "repo": "folio-photos",
-        "type": "github"
-      }
-    },
     "fuji-bridge": {
       "inputs": {
         "lean-ui": "lean-ui",
@@ -478,7 +458,6 @@
           "omarchnix",
           "apple-silicon-support"
         ],
-        "folio-photos": "folio-photos",
         "fuji-bridge": "fuji-bridge",
         "home-manager": [
           "omarchnix",
