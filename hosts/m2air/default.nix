@@ -103,6 +103,26 @@ in
   # YubiKey PIV SSH agent for the Paloma fleet admin key (`thomas-yubikey-admin`).
   services.yubikey-agent.enable = true;
 
+  # Hardware wallet USB/HID udev permissions for Ledger Wallet (Ledger Live),
+  # Sparrow Wallet, and browser WebHID/WebUSB (Coldcard, Trezor, BitBox02, Jade).
+  hardware.ledger.enable = true;
+  services.udev.packages = [ pkgs.sparrow ];
+
+  # Forward Umbrel Home's Bitcoin Core RPC (`127.0.0.1:8332`) over `wg-homemesh0` SSH
+  # so Sparrow connects cleanly both at home (Direct P2P) and roaming (relay) without
+  # punching Docker forwarding holes through `home_mesh`'s `mesh_forward` drop policy.
+  systemd.user.services.umbrel-bitcoin-tunnel = {
+    description = "SSH tunnel to Umbrel Home Bitcoin Core RPC (127.0.0.1:8332)";
+    wantedBy = [ "default.target" ];
+    after = [ "network-online.target" ];
+    unitConfig.StartLimitIntervalSec = 0;
+    serviceConfig = {
+      ExecStart = "${pkgs.openssh}/bin/ssh -NT -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.1:8332:127.0.0.1:8332 umbrel";
+      Restart = "always";
+      RestartSec = 10;
+    };
+  };
+
   # Keep Apple M2 ISO physical `~`/`` ` `` key next to Left Shift (<TLDE>) instead of
   # hid_apple's automatic ISO swap, without altering Stage-1 LUKS passphrase entry.
   # Also ensure `/etc/nixos` points to the live `nixos-config` repo if missing.
