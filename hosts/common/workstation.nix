@@ -98,6 +98,7 @@ in
   imports = [
     ./desktop.nix
     ./secrets.nix
+    ./nix-github-token.nix
     inputs.fuji-bridge.nixosModules.default
   ];
 
