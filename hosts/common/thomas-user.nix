@@ -180,5 +180,8 @@ in
   # Suppress noisy `warning: Git tree '...' is dirty` banners during local flake iteration.
   nix.settings.warn-dirty = lib.mkDefault false;
 
-  environment.systemPackages = [ rebuild deploy-razr ];
+  environment.systemPackages = [
+    rebuild
+    deploy-razr
+  ];
 }
