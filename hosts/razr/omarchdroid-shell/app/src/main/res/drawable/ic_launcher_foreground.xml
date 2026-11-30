@@ -4,22 +4,10 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Light Alabaster frame (52x44 centered) -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:strokeColor="#DCE0E6"
-        android:strokeWidth="1.6"
-        android:pathData="M36,32h36a8,8 0 0,1 8,8v28a8,8 0 0,1 -8,8h-36a8,8 0 0,1 -8,-8v-28a8,8 0 0,1 8,-8z" />
-    <!-- Dark monolith Dynamic Island pill -->
-    <path
-        android:fillColor="#111318"
-        android:pathData="M43,47h22a7,7 0 0,1 0,14h-22a7,7 0 0,1 0,-14z" />
-    <!-- Camera lens cutout -->
-    <path
-        android:fillColor="#F5F6F8"
-        android:pathData="M47,54m-3,0a3,3 0 1,0 6,0a3,3 0 1,0 -6,0" />
-    <!-- Orb green status dot -->
-    <path
-        android:fillColor="#10855B"
-        android:pathData="M62,54m-2.5,0a2.5,2.5 0 1,0 5,0a2.5,2.5 0 1,0 -5,0" />
+    <path android:fillColor="#F4E9CF" android:pathData="M54,51.75 C57.34,51.75 60.05,54.46 60.05,57.8 C60.05,61.14 57.34,63.84 54,63.84 C50.66,63.84 47.95,61.14 47.95,57.8 C47.95,54.46 50.66,51.75 54,51.75 Z" />
+    <path android:fillColor="#1B1510" android:pathData="M40.5,42.19 L46.27,42.19 L45.28,72.98 L38.67,72.98 Z" />
+    <path android:fillColor="#1B1510" android:pathData="M61.73,42.19 L67.5,42.19 L69.33,72.98 L62.72,72.98 Z" />
+    <path android:fillColor="#1B1510" android:pathData="M35.72,46.97 L72.28,46.97 C72.9,46.97 73.41,47.47 73.41,48.09 L73.41,50.2 C73.41,50.82 72.9,51.33 72.28,51.33 L35.72,51.33 C35.1,51.33 34.59,50.82 34.59,50.2 L34.59,48.09 C34.59,47.47 35.1,46.97 35.72,46.97 Z" />
+    <path android:fillColor="#1B1510" android:pathData="M52.03,41.62 L55.97,41.62 C56.28,41.62 56.53,41.88 56.53,42.19 L56.53,47.53 C56.53,47.84 56.28,48.09 55.97,48.09 L52.03,48.09 C51.72,48.09 51.47,47.84 51.47,47.53 L51.47,42.19 C51.47,41.88 51.72,41.62 52.03,41.62 Z" />
+    <path android:fillColor="#F4E9CF" android:pathData="M29.67,36.28 Q54,40.22 78.33,36.28 L76.64,42.19 Q54,45 31.36,42.19 Z" />
 </vector>
