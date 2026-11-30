@@ -17,6 +17,7 @@ in
     ../common/workstation.nix
     ../common/orb-node.nix
     ./hardware.nix
+    ./fuse-search.nix
     ./bench.nix
     ./gnosisvpn.nix
     ./usb-tether.nix
