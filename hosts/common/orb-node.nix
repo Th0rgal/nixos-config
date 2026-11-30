@@ -137,6 +137,10 @@ in
           '';
           Restart = "on-failure";
           RestartSec = "5s";
+          TimerSlackNSec = "50ms";
+        }
+        // lib.optionalAttrs (config.omarchnix.hardware.m2air.efficiencyCoreSteering or false) {
+          CPUAffinity = "0-3";
         };
       };
     }
