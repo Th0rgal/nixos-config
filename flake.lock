@@ -242,6 +242,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-wpe": {
+      "locked": {
+        "lastModified": 1793540411,
+        "narHash": "sha256-fiPJ88izTVucjeo2EQ3jk4aWmLg03I1D4vxnX2QjEgE=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "0bb2eedc20e4739f29e8045034f2828ad7054f8f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "0bb2eedc20e4739f29e8045034f2828ad7054f8f",
+        "type": "github"
+      }
+    },
     "omarchnix": {
       "inputs": {
         "apple-silicon-support": "apple-silicon-support",
@@ -265,11 +281,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1795950993,
-        "narHash": "sha256-ZOUDoYEjiaO0Rb0qmB6Dub1n1uBmciE9qGrfE33qi/I=",
+        "lastModified": 1796309892,
+        "narHash": "sha256-yBxOflispjm6l0TUpAup+JKzotCzB5cDkqdRkxuOgL4=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "d08a8b0c76879d7df9e55abab48ce3942b8e5a7a",
+        "rev": "74e281de06cecd78b46db5143f552b3e7d9cc414",
         "type": "github"
       },
       "original": {
@@ -419,14 +435,15 @@
         "nixpkgs": [
           "omarchnix",
           "nixpkgs"
-        ]
+        ],
+        "nixpkgs-wpe": "nixpkgs-wpe"
       },
       "locked": {
-        "lastModified": 1795950981,
-        "narHash": "sha256-vbW0A2z9sguQscmbWpFChN3R7UlxHpQmYd59UdxSyxM=",
+        "lastModified": 1796309852,
+        "narHash": "sha256-jBkJE8wjAk3cnTH1RsAFv2FK90Yt83Bsb4aAktHHDs0=",
         "owner": "Th0rgal",
         "repo": "orb",
-        "rev": "b0035969ac69fe19da8e224f1187cfcae49d72ad",
+        "rev": "fac35669ea1662c90028e8f0ae1ebf8438189954",
         "type": "github"
       },
       "original": {
@@ -497,11 +514,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795973503,
-        "narHash": "sha256-R0OeqW1vqNbu2oY8pxYiUzwi+sa2nO+fxWiJ4hkPBes=",
+        "lastModified": 1795948494,
+        "narHash": "sha256-JGs1yZdHIOFuopO0cLhV614YBqOlTLNhp7MM+6UbRJo=",
         "owner": "Th0rgal",
         "repo": "scribe",
-        "rev": "5dc48f06c7a31a2728a7ab9c6f4c45cb9390e7fd",
+        "rev": "1410861034ab5b6a3c60967158a1071130f1ca3a",
         "type": "github"
       },
       "original": {
