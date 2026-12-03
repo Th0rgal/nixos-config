@@ -44,8 +44,38 @@ give a performance figure (events per second, IOPS) to compare alongside the ene
   `display` rates show how often the compositor renders.
 - **top CPU**: per-program CPU over the run, as a percentage of one core.
 
-For deeper digging the host also installs `powertop`, `perf`, `bpftrace`, `fio`,
-`iperf3` and `sysbench` ([`hosts/m2air/bench.nix`](../hosts/m2air/bench.nix)).
+For deeper digging the host also installs `m2air-prof`, `sysstat` (`pidstat`), `powertop`,
+`perf`, `bpftrace`, `fio`, `iperf3` and `sysbench`
+([`hosts/m2air/bench.nix`](../hosts/m2air/bench.nix)).
+
+## Real-world profiling (`m2air-prof` & `ORB_DEBUG=1`)
+
+`m2air-prof` ([`scripts/m2air-prof.py`](../scripts/m2air-prof.py)) attributes SMC power,
+`CPU PD` deep-idle loss, and GPU/timer interrupts down to exact processes, threads
+(`voluntary_ctxt_switches/s` = wakeups/s), Orb/WebKit processes, and Quickshell QML plugins:
+
+```bash
+# Synchronized power + IRQ + process/thread capture (add --perf for perf.data + report)
+m2air-prof capture baseline -d 30
+
+# A/B comparison (automated or interactive, or --compare on two existing runs)
+m2air-prof ab with-orb without-orb -d 30
+m2air-prof ab --compare with-orb without-orb
+
+# Focused diagnostics
+m2air-prof webkit -d 10        # Orb + WebKitWebProcess/NetworkProcess threads & wakeups/s
+m2air-prof quickshell -d 10    # Quickshell threads + QML Timer/Animation.Infinite/ShaderEffect audit
+m2air-prof report              # Markdown summary of recent captures
+```
+
+For WebKit/Orb DOM, `requestAnimationFrame`, SSE, and paint debugging, launch Orb with
+opt-in debug mode (zero overhead when unset):
+
+```bash
+ORB_DEBUG=1 ORB_MULTI_INSTANCE=1 orb            # enables WebKit Inspector at http://127.0.0.1:9229
+ORB_DEBUG=1 ORB_DEBUG_FPS=1 orb                 # also enables WEBKIT_SHOW_FPS=1
+# In GTK4 shell Inspector console: window.__ORB_PROF__.log(5000)
+```
 
 ## Results
 
