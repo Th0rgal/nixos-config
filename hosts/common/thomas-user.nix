@@ -16,18 +16,24 @@ let
   #   rebuild boot|test|build|build-vm|dry
   #   rebuild --local         # skip remote builders and build locally (`--option builders ""`)
   #   rebuild --locked        # ignore local checkouts, build exactly flake.lock
-  #   rebuild --bump-orb      # update omarchnix's orb input to Th0rgal/orb master
+  #   rebuild --update [all|NAME...] # update stale Th0rgal/* inputs (or `all` / named inputs across nixos-config & omarchnix)
+  #   rebuild --pull          # opt-in: git pull --rebase --autostash any stale local checkouts before rebuilding
+  #   rebuild --no-check      # skip checking upstream for outdated local repos & Th0rgal/* flake inputs
+  #   rebuild --bump-orb      # alias for `rebuild --update orb`
   #   rebuild --local-orb     # override omarchnix/orb to path:/home/thomas/work/orb
   #   rebuild -- <args>       # extra arguments forwarded to nix
   #
-  # Nothing here ever edits a lock file except `--bump-orb`, and only when asked: local
-  # overrides come from build-time `--override-input` flags so shared checkouts stay untouched.
+  # Nothing here ever edits a lock file except `--update` / `--bump-orb`, and only when asked:
+  # local overrides come from build-time `--override-input` flags so shared checkouts stay untouched.
   rebuild = pkgs.writeShellApplication {
     name = "rebuild";
     runtimeInputs = [
       config.programs.nh.package
       config.nix.package
       pkgs.git
+      pkgs.jq
+      pkgs.gawk
+      pkgs.openssh
       pkgs.coreutils
     ];
     text = ''
@@ -40,18 +46,26 @@ let
       locked=0
       bump_orb=0
       local_orb=0
+      do_update=0
+      update_all=0
+      do_pull=0
+      no_check=0
       host=""
+      update_inputs=()
       extra=()
 
       usage() {
         printf '%s\n' \
-          "usage: rebuild [switch|boot|test|build|build-vm|dry] [--host NAME] [--local] [--locked] [--bump-orb] [--local-orb] [-- nix-args...]" \
+          "usage: rebuild [switch|boot|test|build|build-vm|dry] [--host NAME] [--local] [--locked] [--pull] [--update [all|INPUT...]] [--no-check] [--bump-orb] [--local-orb] [-- nix-args...]" \
           "" \
           "  switch|boot|test|build|build-vm|dry   nh os action (default: switch)" \
           "  --host NAME                           target nixosConfiguration hostname" \
           "  --local                               skip remote builders (--option builders \"\")" \
           "  --locked                              ignore local checkouts, build exact flake.lock" \
-          "  --bump-orb                            update omarchnix's orb input to Th0rgal/orb master" \
+          "  --pull                                opt-in: git pull --rebase --autostash stale local checkouts before rebuilding" \
+          "  --update [all|INPUT...]               update stale Th0rgal/* inputs, 'all' unpinned inputs, or named inputs (auto-routed to nixos-config / omarchnix)" \
+          "  --no-check                            skip checking upstream for outdated local repos & Th0rgal/* flake inputs" \
+          "  --bump-orb                            alias for --update orb (moves omarchnix's orb input to latest)" \
           "  --local-orb                           override omarchnix/orb to path:/home/${user.username}/work/orb"
       }
 
@@ -62,6 +76,22 @@ let
           --host) host="$2"; shift ;;
           --local) local_only=1 ;;
           --locked) locked=1 ;;
+          --pull) do_pull=1 ;;
+          --update)
+            do_update=1
+            while [ $# -gt 1 ]; do
+              case "$2" in
+                -*|switch|boot|test|build|build-vm|dry) break ;;
+                all) update_all=1; shift ;;
+                *) update_inputs+=("$2"); shift ;;
+              esac
+            done
+            ;;
+          --update-all)
+            do_update=1
+            update_all=1
+            ;;
+          --no-check) no_check=1 ;;
           --bump-orb) bump_orb=1 ;;
           --local-orb) local_orb=1 ;;
           -h|--help) usage; exit 0 ;;
@@ -71,8 +101,8 @@ let
         shift
       done
 
-      if [ "$locked" = 1 ] && { [ "$bump_orb" = 1 ] || [ "$local_orb" = 1 ]; }; then
-        echo "rebuild: --locked cannot be combined with --bump-orb or --local-orb" >&2
+      if [ "$locked" = 1 ] && { [ "$bump_orb" = 1 ] || [ "$local_orb" = 1 ] || [ "$do_update" = 1 ] || [ "$do_pull" = 1 ]; }; then
+        echo "rebuild: --locked cannot be combined with --pull, --update, --bump-orb, or --local-orb" >&2
         exit 2
       fi
       if [ "$bump_orb" = 1 ] && [ "$local_orb" = 1 ]; then
@@ -85,12 +115,10 @@ let
         extra+=(--option builders "")
       fi
 
+      using_local_omarchnix=0
       overrides=()
       if [ "$locked" = 0 ] && [ -f "$omarchnix/flake.nix" ]; then
-        if [ "$bump_orb" = 1 ]; then
-          echo "rebuild: moving omarchnix's orb input to master" >&2
-          nix flake update --refresh orb --flake "$omarchnix"
-        fi
+        using_local_omarchnix=1
         echo "rebuild: using local omarchnix at $omarchnix ($(git -C "$omarchnix" rev-parse --short HEAD 2>/dev/null || echo '?')$(git -C "$omarchnix" diff --quiet 2>/dev/null || echo ', dirty'))" >&2
         overrides=(--override-input omarchnix "path:$omarchnix" --no-write-lock-file)
         if [ -f "$scribe/flake.nix" ]; then
@@ -100,6 +128,11 @@ let
       elif [ "$bump_orb" = 1 ]; then
         echo "rebuild: --bump-orb needs a local omarchnix checkout at $omarchnix" >&2
         exit 2
+      fi
+
+      if [ "$bump_orb" = 1 ]; then
+        do_update=1
+        update_inputs+=(orb)
       fi
 
       if [ "$local_orb" = 1 ]; then
@@ -114,13 +147,442 @@ let
         overrides+=(--override-input omarchnix/orb "path:$orb")
       fi
 
+      stale_names=()
+      stale_lines=()
+      stale_omarchnix_names=()
+      stale_omarchnix_lines=()
+      failed_names=()
+      failed_omarchnix_names=()
+      stale_repo_dirs=()
+      stale_repo_lines=()
+      failed_repos=()
+
+      # Resolve a remote ref with a generous timeout and SSH fallback for private Th0rgal repos.
+      ls_remote_rev() {
+        local url="$1"
+        local ref="$2"
+        local query_ref="$ref"
+        if [ "$ref" != "HEAD" ] && [[ "$ref" != refs/* ]]; then
+          query_ref="refs/heads/$ref"
+        fi
+        local out
+        if out=$(
+          timeout 10 env \
+            GIT_TERMINAL_PROMPT=0 \
+            GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=5" \
+            git ls-remote "$url" "$query_ref" 2>/dev/null
+        ); then
+          local rev
+          rev=$(printf '%s\n' "$out" | awk 'NR==1 { print $1 }')
+          if [ -n "$rev" ]; then
+            printf '%s\n' "$rev"
+            return 0
+          fi
+        fi
+        # Fallback to SSH for private GitHub repos under Th0rgal/*.
+        if [[ "$url" == https://github.com/Th0rgal/*.git ]]; then
+          local ssh_url="ssh://git@github.com/''${url#https://github.com/}"
+          if out=$(
+            timeout 10 env \
+              GIT_TERMINAL_PROMPT=0 \
+              GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=5" \
+              git ls-remote "$ssh_url" "$query_ref" 2>/dev/null
+          ); then
+            local rev
+            rev=$(printf '%s\n' "$out" | awk 'NR==1 { print $1 }')
+            if [ -n "$rev" ]; then
+              printf '%s\n' "$rev"
+              return 0
+            fi
+          fi
+        fi
+        return 1
+      }
+
+      # List unpinned direct inputs from a flake.lock: name, url, ref, locked_rev.
+      # When mode="all", include all unpinned github/git inputs; otherwise only Th0rgal/*.
+      list_flake_inputs() {
+        local lock="$1"
+        local mode="''${2:-th0rgal}"
+        jq -r --arg mode "$mode" '
+          .nodes as $n
+          | $n.root.inputs
+          | to_entries[]
+          | select(.value | type == "string")
+          | .key as $name
+          | $n[.value] as $node
+          | ($node.locked // {}) as $l
+          | ($node.original // {}) as $o
+          # Skip inputs explicitly pinned to a commit rev in flake.nix.
+          | select(($o.rev // "") == "")
+          | if ($l.type == "github" and ($mode == "all" or ($l.owner // "") == "Th0rgal")) then
+              [$name, "https://github.com/\($l.owner)/\($l.repo).git", ($o.ref // "HEAD"), ($l.rev // "")]
+            elif ($l.type == "git" and ($mode == "all" or (($l.url // "") | contains("Th0rgal/")))) then
+              [$name, $l.url, ($l.ref // $o.ref // "HEAD"), ($l.rev // "")]
+            else
+              empty
+            end
+          | @tsv
+        ' "$lock"
+      }
+
+      check_stale_repos() {
+        stale_repo_dirs=()
+        stale_repo_lines=()
+        failed_repos=()
+
+        local tmpdir
+        tmpdir=$(mktemp -d)
+        local pids=()
+        local repo_keys=()
+
+        local check_repos=("nixos-config:$flake")
+        if [ "$using_local_omarchnix" = 1 ]; then
+          check_repos+=("omarchnix:$omarchnix")
+          if [ -f "$scribe/flake.nix" ]; then
+            check_repos+=("scribe:$scribe")
+          fi
+        fi
+        if [ "$local_orb" = 1 ]; then
+          check_repos+=("orb:$orb")
+        fi
+
+        for entry in "''${check_repos[@]}"; do
+          local rname="''${entry%%:*}"
+          local rdir="''${entry#*:}"
+          [ -d "$rdir/.git" ] || [ -f "$rdir/.git" ] || continue
+          repo_keys+=("$rname")
+          (
+            local_rev=$(git -C "$rdir" rev-parse HEAD 2>/dev/null || true)
+            branch=$(git -C "$rdir" symbolic-ref -q --short HEAD 2>/dev/null || true)
+            [ -n "$local_rev" ] && [ -n "$branch" ] || exit 0
+            if remote_rev=$(
+              timeout 10 env \
+                GIT_TERMINAL_PROMPT=0 \
+                GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=5" \
+                git -C "$rdir" ls-remote origin "refs/heads/$branch" 2>/dev/null | awk 'NR==1 { print $1 }'
+            ) && [ -n "$remote_rev" ]; then
+              if [ "$remote_rev" != "$local_rev" ]; then
+                # Skip warning if remote_rev is already an ancestor of local HEAD (i.e. local is ahead).
+                if ! git -C "$rdir" merge-base --is-ancestor "$remote_rev" "$local_rev" 2>/dev/null; then
+                  printf '%s\t%s\t%s\t%s\n' "$rname" "$rdir" "''${local_rev:0:7}" "''${remote_rev:0:7}" >"$tmpdir/repo-$rname"
+                fi
+              fi
+            else
+              printf '%s\n' "$rname" >"$tmpdir/err-repo-$rname"
+            fi
+          ) &
+          pids+=($!)
+        done
+
+        for pid in "''${pids[@]}"; do
+          wait "$pid" || true
+        done
+
+        for rname in "''${repo_keys[@]}"; do
+          if [ -f "$tmpdir/repo-$rname" ]; then
+            local rn rd old new
+            IFS=$'\t' read -r rn rd old new <"$tmpdir/repo-$rname"
+            stale_repo_dirs+=("$rd")
+            stale_repo_lines+=("  $rn ($rd)  $old -> $new")
+          elif [ -f "$tmpdir/err-repo-$rname" ]; then
+            failed_repos+=("$rname")
+          fi
+        done
+
+        rm -rf "$tmpdir"
+      }
+
+      check_stale_flakes() {
+        local mode="''${1:-th0rgal}"
+        stale_names=()
+        stale_lines=()
+        stale_omarchnix_names=()
+        stale_omarchnix_lines=()
+        failed_names=()
+        failed_omarchnix_names=()
+
+        local tmpdir
+        tmpdir=$(mktemp -d)
+        local pids=()
+        local names=()
+        local om_names=()
+
+        local lock="$flake/flake.lock"
+        if [ -f "$lock" ]; then
+          while IFS=$'\t' read -r name url ref rev; do
+            if [ "$name" = "omarchnix" ] && [ "$using_local_omarchnix" = 1 ]; then
+              continue
+            fi
+            names+=("$name")
+            (
+              if remote_rev=$(ls_remote_rev "$url" "$ref"); then
+                if [ "$remote_rev" != "$rev" ]; then
+                  printf '%s\t%s\t%s\n' "$name" "''${rev:0:7}" "''${remote_rev:0:7}" >"$tmpdir/flake-$name"
+                fi
+              else
+                printf '%s\n' "$name" >"$tmpdir/err-flake-$name"
+              fi
+            ) &
+            pids+=($!)
+          done < <(list_flake_inputs "$lock" "$mode")
+        fi
+
+        if [ "$using_local_omarchnix" = 1 ] && [ -f "$omarchnix/flake.lock" ]; then
+          while IFS=$'\t' read -r name url ref rev; do
+            if [ "$name" = "scribe" ] && [ -f "$scribe/flake.nix" ]; then
+              continue
+            fi
+            if [ "$name" = "orb" ] && [ "$local_orb" = 1 ]; then
+              continue
+            fi
+            om_names+=("$name")
+            (
+              if remote_rev=$(ls_remote_rev "$url" "$ref"); then
+                if [ "$remote_rev" != "$rev" ]; then
+                  printf '%s\t%s\t%s\n' "$name" "''${rev:0:7}" "''${remote_rev:0:7}" >"$tmpdir/om-$name"
+                fi
+              else
+                printf '%s\n' "$name" >"$tmpdir/err-om-$name"
+              fi
+            ) &
+            pids+=($!)
+          done < <(list_flake_inputs "$omarchnix/flake.lock" "$mode")
+        fi
+
+        for pid in "''${pids[@]}"; do
+          wait "$pid" || true
+        done
+
+        for name in "''${names[@]}"; do
+          if [ -f "$tmpdir/flake-$name" ]; then
+            local n old new
+            IFS=$'\t' read -r n old new <"$tmpdir/flake-$name"
+            stale_names+=("$n")
+            stale_lines+=("  $n  $old -> $new")
+          elif [ -f "$tmpdir/err-flake-$name" ]; then
+            failed_names+=("$name")
+          fi
+        done
+
+        for name in "''${om_names[@]}"; do
+          if [ -f "$tmpdir/om-$name" ]; then
+            local n old new
+            IFS=$'\t' read -r n old new <"$tmpdir/om-$name"
+            stale_omarchnix_names+=("$n")
+            stale_omarchnix_lines+=("  omarchnix/$n  $old -> $new")
+          elif [ -f "$tmpdir/err-om-$name" ]; then
+            failed_omarchnix_names+=("$name")
+          fi
+        done
+
+        rm -rf "$tmpdir"
+      }
+
+      remove_stale_entries() {
+        local target="$1"
+        shift
+        local updated=("$@")
+        local new_names=()
+        local new_lines=()
+        if [ "$target" = "flake" ]; then
+          for i in "''${!stale_names[@]}"; do
+            local n="''${stale_names[$i]}"
+            local keep=1
+            for u in "''${updated[@]}"; do
+              if [ "$n" = "$u" ]; then keep=0; break; fi
+            done
+            if [ "$keep" = 1 ]; then
+              new_names+=("$n")
+              new_lines+=("''${stale_lines[$i]}")
+            fi
+          done
+          stale_names=("''${new_names[@]}")
+          stale_lines=("''${new_lines[@]}")
+        else
+          for i in "''${!stale_omarchnix_names[@]}"; do
+            local n="''${stale_omarchnix_names[$i]}"
+            local keep=1
+            for u in "''${updated[@]}"; do
+              if [ "$n" = "$u" ]; then keep=0; break; fi
+            done
+            if [ "$keep" = 1 ]; then
+              new_names+=("$n")
+              new_lines+=("''${stale_omarchnix_lines[$i]}")
+            fi
+          done
+          stale_omarchnix_names=("''${new_names[@]}")
+          stale_omarchnix_lines=("''${new_lines[@]}")
+        fi
+      }
+
+      warn_stale_inputs() {
+        [ ''${#stale_names[@]} -gt 0 ] \
+          || [ ''${#stale_omarchnix_names[@]} -gt 0 ] \
+          || [ ''${#stale_repo_lines[@]} -gt 0 ] \
+          || [ ''${#failed_names[@]} -gt 0 ] \
+          || [ ''${#failed_omarchnix_names[@]} -gt 0 ] \
+          || [ ''${#failed_repos[@]} -gt 0 ] \
+          || return 0
+
+        local c_warn="" c_bold_red="" c_bold="" c_reset=""
+        if [ -t 2 ]; then
+          c_warn=$'\033[1;33m'
+          c_bold_red=$'\033[1;31m'
+          c_bold=$'\033[1m'
+          c_reset=$'\033[0m'
+        fi
+
+        if [ ''${#stale_repo_lines[@]} -gt 0 ]; then
+          printf '\n%s========================================================================%s\n' "$c_bold_red" "$c_reset" >&2
+          printf '%sWARNING: LOCAL GIT CHECKOUTS ARE BEHIND ORIGIN!%s\n' "$c_bold_red" "$c_reset" >&2
+          printf '%s\n' "''${stale_repo_lines[@]}" >&2
+          printf '\n%sPull them before rebuilding with:%s\n' "$c_warn" "$c_reset" >&2
+          printf '  %srebuild --pull%s\n' "$c_bold" "$c_reset" >&2
+          if [ ''${#stale_names[@]} -gt 0 ] || [ ''${#stale_omarchnix_names[@]} -gt 0 ]; then
+            printf '  %srebuild --pull --update%s\n' "$c_bold" "$c_reset" >&2
+          fi
+          printf '%s========================================================================%s\n\n' "$c_bold_red" "$c_reset" >&2
+        fi
+
+        if [ ''${#stale_names[@]} -gt 0 ] || [ ''${#stale_omarchnix_names[@]} -gt 0 ]; then
+          printf '%srebuild: outdated flake inputs:%s\n' "$c_warn" "$c_reset" >&2
+          [ ''${#stale_lines[@]} -gt 0 ] && printf '%s\n' "''${stale_lines[@]}" >&2
+          [ ''${#stale_omarchnix_lines[@]} -gt 0 ] && printf '%s\n' "''${stale_omarchnix_lines[@]}" >&2
+          printf '%srebuild: update & rebuild with:%s rebuild --update  (or: rebuild --update all)\n' "$c_warn" "$c_reset" >&2
+        fi
+
+        if [ ''${#failed_names[@]} -gt 0 ] || [ ''${#failed_omarchnix_names[@]} -gt 0 ] || [ ''${#failed_repos[@]} -gt 0 ]; then
+          local failed_list=()
+          for n in "''${failed_repos[@]}"; do failed_list+=("repo:$n"); done
+          for n in "''${failed_names[@]}"; do failed_list+=("$n"); done
+          for n in "''${failed_omarchnix_names[@]}"; do failed_list+=("omarchnix/$n"); done
+          printf '%srebuild: could not check upstream (timeout/network):%s %s\n' "$c_warn" "$c_reset" "''${failed_list[*]}" >&2
+        fi
+      }
+
+      if [ "$do_pull" = 1 ] || [ "$do_update" = 1 ]; then
+        check_stale_repos
+        if [ "$do_pull" = 1 ]; then
+          if [ ''${#stale_repo_dirs[@]} -eq 0 ]; then
+            echo "rebuild: all local git checkouts are already up to date" >&2
+          else
+            for rdir in "''${stale_repo_dirs[@]}"; do
+              echo "rebuild: pulling $rdir" >&2
+              git -C "$rdir" pull --rebase --autostash
+            done
+            stale_repo_dirs=()
+            stale_repo_lines=()
+          fi
+        fi
+
+        if [ "$do_update" = 1 ]; then
+          if [ "$update_all" = 1 ]; then
+            check_stale_flakes all
+            all_flake_inputs=()
+            all_om_inputs=()
+            for n in "''${stale_names[@]}" "''${failed_names[@]}"; do all_flake_inputs+=("$n"); done
+            for n in "''${stale_omarchnix_names[@]}" "''${failed_omarchnix_names[@]}"; do all_om_inputs+=("$n"); done
+            if [ ''${#all_flake_inputs[@]} -eq 0 ] && [ ''${#all_om_inputs[@]} -eq 0 ]; then
+              echo "rebuild: all unpinned flake inputs are already up to date" >&2
+            else
+              if [ ''${#all_flake_inputs[@]} -gt 0 ]; then
+                echo "rebuild: updating nixos-config flake inputs: ''${all_flake_inputs[*]}" >&2
+                nix flake update --refresh --flake "$flake" "''${all_flake_inputs[@]}"
+                stale_names=()
+                stale_lines=()
+                failed_names=()
+              fi
+              if [ ''${#all_om_inputs[@]} -gt 0 ]; then
+                echo "rebuild: updating omarchnix flake inputs: ''${all_om_inputs[*]}" >&2
+                nix flake update --refresh --flake "$omarchnix" "''${all_om_inputs[@]}"
+                stale_omarchnix_names=()
+                stale_omarchnix_lines=()
+                failed_omarchnix_names=()
+              fi
+            fi
+          elif [ ''${#update_inputs[@]} -eq 0 ]; then
+            check_stale_flakes th0rgal
+            upd_flake_inputs=()
+            upd_om_inputs=()
+            for n in "''${stale_names[@]}" "''${failed_names[@]}"; do upd_flake_inputs+=("$n"); done
+            for n in "''${stale_omarchnix_names[@]}" "''${failed_omarchnix_names[@]}"; do upd_om_inputs+=("$n"); done
+            if [ ''${#upd_flake_inputs[@]} -eq 0 ] && [ ''${#upd_om_inputs[@]} -eq 0 ]; then
+              echo "rebuild: all Th0rgal/* flake inputs are already up to date" >&2
+            else
+              if [ ''${#upd_flake_inputs[@]} -gt 0 ]; then
+                echo "rebuild: updating nixos-config flake inputs: ''${upd_flake_inputs[*]}" >&2
+                nix flake update --refresh --flake "$flake" "''${upd_flake_inputs[@]}"
+                stale_names=()
+                stale_lines=()
+                failed_names=()
+              fi
+              if [ ''${#upd_om_inputs[@]} -gt 0 ]; then
+                echo "rebuild: updating omarchnix flake inputs: ''${upd_om_inputs[*]}" >&2
+                nix flake update --refresh --flake "$omarchnix" "''${upd_om_inputs[@]}"
+                stale_omarchnix_names=()
+                stale_omarchnix_lines=()
+                failed_omarchnix_names=()
+              fi
+            fi
+          else
+            check_stale_flakes th0rgal
+            routed_flake=()
+            routed_om=()
+            for inp in "''${update_inputs[@]}"; do
+              if [ "$using_local_omarchnix" = 1 ]; then
+                if [[ "$inp" == omarchnix/* ]]; then
+                  routed_om+=("''${inp#omarchnix/}")
+                  continue
+                fi
+                follow_target=$(jq -r --arg k "$inp" '
+                  .nodes.root.inputs[$k]
+                  | if (type == "array" and length == 2 and .[0] == "omarchnix") then .[1] else empty end
+                ' "$flake/flake.lock" 2>/dev/null || true)
+                if [ -n "$follow_target" ]; then
+                  routed_om+=("$follow_target")
+                  continue
+                fi
+                in_flake=$(jq -r --arg k "$inp" 'if (.nodes.root.inputs | has($k)) then "1" else "" end' "$flake/flake.lock" 2>/dev/null || true)
+                in_om=$(jq -r --arg k "$inp" 'if (.nodes.root.inputs | has($k)) then "1" else "" end' "$omarchnix/flake.lock" 2>/dev/null || true)
+                if [ -z "$in_flake" ] && [ -n "$in_om" ]; then
+                  routed_om+=("$inp")
+                  continue
+                fi
+              fi
+              routed_flake+=("$inp")
+            done
+            if [ ''${#routed_flake[@]} -gt 0 ]; then
+              echo "rebuild: updating nixos-config flake inputs: ''${routed_flake[*]}" >&2
+              nix flake update --refresh --flake "$flake" "''${routed_flake[@]}"
+              remove_stale_entries flake "''${routed_flake[@]}"
+            fi
+            if [ ''${#routed_om[@]} -gt 0 ]; then
+              echo "rebuild: updating omarchnix flake inputs: ''${routed_om[*]}" >&2
+              nix flake update --refresh --flake "$omarchnix" "''${routed_om[@]}"
+              remove_stale_entries om "''${routed_om[@]}"
+            fi
+          fi
+        else
+          check_stale_flakes th0rgal
+        fi
+        warn_stale_inputs
+      elif [ "$no_check" = 0 ]; then
+        check_stale_repos
+        check_stale_flakes th0rgal
+        warn_stale_inputs
+      fi
+
       if [ "$verb" = dry ]; then
         if [ -z "$host" ]; then read -r host </proc/sys/kernel/hostname; fi
-        exec nix build --dry-run --no-link "$flake#nixosConfigurations.$host.config.system.build.toplevel" "''${overrides[@]}" "''${extra[@]}"
+        nix build --dry-run --no-link "$flake#nixosConfigurations.$host.config.system.build.toplevel" "''${overrides[@]}" "''${extra[@]}"
+        warn_stale_inputs
+        exit 0
       fi
       args=(os "$verb" "$flake")
       [ -n "$host" ] && args+=(--hostname "$host")
-      exec nh "''${args[@]}" -- "''${overrides[@]}" "''${extra[@]}"
+      nh "''${args[@]}" -- "''${overrides[@]}" "''${extra[@]}"
+      warn_stale_inputs
     '';
   };
 
