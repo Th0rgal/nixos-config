@@ -166,7 +166,7 @@ in
       };
     };
 
-    sharing.barSection = "tray";
+    sharing.barSection = "right";
 
     shell = {
       inherit (user) elsewhenCities;
@@ -175,6 +175,8 @@ in
       trayWidgetIds = [
         "omarchy.monitor"
         "omarchy.bluetooth"
+        "omarchnix.mac-mesh"
+        "omarchnix.oura"
       ];
       hiddenTrayIds = [
         "Antigravity_status_icon_1"

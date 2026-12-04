@@ -74,14 +74,14 @@ in
     };
   };
 
-  # Motorola Smart Connect (native peer for Razr 60 Ultra: clipboard, notifications,
-  # screen/app mirroring, Cross Control, file transfer) replaces KDE Connect Android
-  # mirroring while keeping KDE Connect enabled for iOS support.
+  # Motorola Smart Connect CLI/daemon package kept available for manual use, but
+  # `smartconnectd` is NOT auto-started: while unpaired it holds a permanent BlueZ
+  # BLE advertisement slot (`0x5246`) that causes `omarchy-quickshare` to fail
+  # closed on BLE discovery.
   environment.systemPackages = [ smartconnectLinux ];
 
   systemd.user.services.smartconnectd = {
-    description = "Motorola Smart Connect Linux daemon (smartconnectd)";
-    wantedBy = [ "graphical-session.target" ];
+    description = "Motorola Smart Connect Linux daemon (smartconnectd, manual start)";
     after = [ "graphical-session.target" ];
     serviceConfig = {
       ExecStart = "${smartconnectLinux}/bin/smartconnectd";
