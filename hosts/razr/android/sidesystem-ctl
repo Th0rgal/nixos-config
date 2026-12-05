@@ -11,8 +11,10 @@
 #   sidesystem-ctl autostart <on|off>
 #   sidesystem-ctl sshd <on|off>
 #   sidesystem-ctl gpu <sw|hw>
+#   sidesystem-ctl mesh <status|up|down|reconnect>
 #   sidesystem-ctl clipboard <set <base64-text>|get>
 #   sidesystem-ctl backup now
+#   sidesystem-ctl orb-locald <start|stop|status>
 #   sidesystem-ctl logs
 
 set -u
@@ -1489,6 +1491,252 @@ cmd_npu() {
     fi
 }
 
+# ---------------------------------------------------------------------------
+# mesh status | up | down | reconnect  (Lean-Mesh WireGuard + Android netd rules)
+# ---------------------------------------------------------------------------
+mesh_etc_dir() {
+    if [ -d "${MNT_DIR}/etc/lean-mesh-personal" ] || [ -d "${MNT_DIR}/etc/lean-mesh" ]; then
+        printf '%s/etc\n' "$MNT_DIR"
+    else
+        printf '%s/etc\n' "$ROOTFS_DIR"
+    fi
+}
+
+cmd_mesh_status() {
+    mesh_etc="$(mesh_etc_dir)"
+
+    personal_up="false"
+    personal_ip="10.88.50.11"
+    if ip link show dev wg-homemesh0 >/dev/null 2>&1; then
+        live_p_ip="$(ip -4 addr show dev wg-homemesh0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -n 1)"
+        [ -n "$live_p_ip" ] && personal_ip="$live_p_ip"
+        if ip link show dev wg-homemesh0 2>/dev/null | grep -qE '[<,]UP[,>]' || [ -n "$live_p_ip" ]; then
+            personal_up="true"
+        fi
+    fi
+
+    personal_provisioned="false"
+    if [ -s "${mesh_etc}/lean-mesh-personal/manifest.json" ]; then
+        personal_provisioned="true"
+    fi
+    personal_pubkey=""
+    if [ -r "${mesh_etc}/lean-mesh-personal/wg.pub" ]; then
+        personal_pubkey="$(tr -d ' \t\r\n' < "${mesh_etc}/lean-mesh-personal/wg.pub" 2>/dev/null || true)"
+    fi
+
+    paloma_up="false"
+    paloma_ip="10.88.0.102"
+    if ip link show dev wg-leanmesh0 >/dev/null 2>&1; then
+        live_pal_ip="$(ip -4 addr show dev wg-leanmesh0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -n 1)"
+        [ -n "$live_pal_ip" ] && paloma_ip="$live_pal_ip"
+        if ip link show dev wg-leanmesh0 2>/dev/null | grep -qE '[<,]UP[,>]' || [ -n "$live_pal_ip" ]; then
+            paloma_up="true"
+        fi
+    fi
+
+    paloma_provisioned="false"
+    if [ -s "${mesh_etc}/lean-mesh/manifest.json" ]; then
+        paloma_provisioned="true"
+    fi
+    paloma_pubkey=""
+    if [ -r "${mesh_etc}/lean-mesh/wg.pub" ]; then
+        paloma_pubkey="$(tr -d ' \t\r\n' < "${mesh_etc}/lean-mesh/wg.pub" 2>/dev/null || true)"
+    fi
+
+    policy_rules_ok="false"
+    if ip rule list 2>/dev/null | grep -q '10\.88\.50\.0/24'; then
+        policy_rules_ok="true"
+    fi
+
+    spark_reachable="false"
+    if [ "$personal_up" = "true" ] && ping -c 1 -W 1 10.88.50.30 >/dev/null 2>&1; then
+        spark_reachable="true"
+    fi
+
+    printf '{"personal_up":%s,"personal_ip":"%s","personal_provisioned":%s,"personal_pubkey":"%s","paloma_up":%s,"paloma_ip":"%s","paloma_provisioned":%s,"paloma_pubkey":"%s","spark_reachable":%s,"policy_rules_ok":%s}\n' \
+        "$personal_up" \
+        "$(json_escape "$personal_ip")" \
+        "$personal_provisioned" \
+        "$(json_escape "$personal_pubkey")" \
+        "$paloma_up" \
+        "$(json_escape "$paloma_ip")" \
+        "$paloma_provisioned" \
+        "$(json_escape "$paloma_pubkey")" \
+        "$spark_reachable" \
+        "$policy_rules_ok"
+}
+
+cmd_mesh_up() {
+    if container_pid >/dev/null 2>&1; then
+        "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c '
+            PATH="/run/current-system/sw/bin:/usr/bin:/bin"
+            systemctl restart lean-mesh-personal.service lean-mesh-paloma.service 2>/dev/null || {
+                systemctl restart lean-mesh-personal.service 2>/dev/null || true
+                systemctl restart lean-mesh-paloma.service 2>/dev/null || true
+            }
+        ' >/dev/null 2>&1 || true
+    elif [ -d "$ROOTFS_DIR/nix/store" ]; then
+        # Container is stopped: apply WireGuard meshes directly into the Android host
+        # network namespace using a private mount-ns chroot (auto-unmounts on exit).
+        unshare -m sh -c '
+            rootfs="$1"
+            mount --bind /dev "$rootfs/dev"
+            mount --bind /proc "$rootfs/proc"
+            mount -t tmpfs tmpfs "$rootfs/run"
+            export PATH="/nix/var/nix/profiles/system/sw/bin:/usr/bin:/bin"
+            for svc in lean-mesh-personal-sync lean-mesh-paloma-sync; do
+                bin="$(ls -1 "$rootfs"/nix/store/*-"$svc"/bin/"$svc" 2>/dev/null | tail -n 1 || true)"
+                [ -n "$bin" ] || continue
+                rel="${bin#"$rootfs"}"
+                if [ -x "$rootfs/etc/lean-mesh-personal/android-sync.sh" ]; then
+                    chroot "$rootfs" /etc/lean-mesh-personal/android-sync.sh "$rel" apply || true
+                else
+                    chroot "$rootfs" "$rel" apply || true
+                fi
+            done
+        ' _ "$ROOTFS_DIR" >/dev/null 2>&1 || true
+    fi
+
+    # Install Android netd bypass policy rules so normal Android apps route mesh subnets
+    # via wg-homemesh0/wg-leanmesh0 instead of cellular rmnet_data*.
+    ip rule del to 10.88.50.0/24 lookup main pref 9000 2>/dev/null || true
+    ip rule add to 10.88.50.0/24 lookup main pref 9000 2>/dev/null || true
+    ip rule del to 10.88.0.0/24 lookup main pref 9001 2>/dev/null || true
+    ip rule add to 10.88.0.0/24 lookup main pref 9001 2>/dev/null || true
+
+    cmd_mesh_status
+}
+
+cmd_mesh_down() {
+    if container_pid >/dev/null 2>&1; then
+        "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c '
+            PATH="/run/current-system/sw/bin:/usr/bin:/bin"
+            systemctl stop lean-mesh-personal.service lean-mesh-paloma.service 2>/dev/null || true
+        ' >/dev/null 2>&1 || true
+    fi
+
+    for dev in wg-homemesh0 wg-leanmesh0; do
+        ip link set down dev "$dev" 2>/dev/null || true
+        ip link del dev "$dev" 2>/dev/null || true
+    done
+
+    ip rule del to 10.88.50.0/24 lookup main pref 9000 2>/dev/null || true
+    ip rule del to 10.88.0.0/24 lookup main pref 9001 2>/dev/null || true
+
+    cmd_mesh_status
+}
+
+cmd_mesh() {
+    sub="${1:-status}"
+    case "$sub" in
+        status)       cmd_mesh_status ;;
+        up|reconnect) cmd_mesh_up ;;
+        down)         cmd_mesh_down ;;
+        *)            die "Usage: sidesystem-ctl mesh <status|up|down|reconnect>" ;;
+    esac
+}
+
+# ---------------------------------------------------------------------------
+# orb-locald start | stop | status  (Headless Orb local daemon inside NixOS)
+# ---------------------------------------------------------------------------
+ORB_LOCALD_PORT=19579
+ORB_LOCALD_TOKEN_FILE="${BASE_DIR}/orb-locald.token"
+
+ensure_orb_locald_token() {
+    mkdir -p "$BASE_DIR"
+    tok=""
+    if [ -r "$ORB_LOCALD_TOKEN_FILE" ]; then
+        tok="$(tr -d ' \t\r\n' < "$ORB_LOCALD_TOKEN_FILE" 2>/dev/null || true)"
+    fi
+    if [ "${#tok}" -lt 32 ]; then
+        tok="$(od -An -tx1 -N32 /dev/urandom 2>/dev/null | tr -d ' \t\r\n')"
+        if [ "${#tok}" -lt 32 ]; then
+            tok="$(date +%s%N)$(cat /proc/sys/kernel/random/uuid 2>/dev/null | tr -d '-')"
+        fi
+        printf '%s\n' "$tok" > "$ORB_LOCALD_TOKEN_FILE"
+        chmod 600 "$ORB_LOCALD_TOKEN_FILE" 2>/dev/null || true
+    fi
+    ORB_LOCALD_TOKEN="$tok"
+}
+
+orb_locald_listening() {
+    ss -tln 2>/dev/null | grep -q ":${ORB_LOCALD_PORT} "
+}
+
+cmd_orb_locald() {
+    sub="${1:-status}"
+    require_droidspaces
+    ensure_orb_locald_token
+
+    case "$sub" in
+        start)
+            if ! container_pid >/dev/null 2>&1; then
+                cmd_container_start
+                sleep 2
+            fi
+            if ! orb_locald_listening; then
+                log "Starting headless orb-locald inside '${CONTAINER_NAME}' on 127.0.0.1:${ORB_LOCALD_PORT}..."
+                "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c 'cat > /tmp/sidesystem-orb-locald-start.sh && chmod 755 /tmp/sidesystem-orb-locald-start.sh' <<'LDEOF'
+#!/bin/sh
+set -u
+PORT="$1"
+TOKEN="$2"
+export HOME="/home/thomas"
+export USER="thomas"
+export PATH="/home/thomas/.local/bin:/run/current-system/sw/bin:/etc/profiles/per-user/thomas/bin:/home/thomas/.nix-profile/bin:/usr/bin:/bin"
+BIN=""
+if [ -x /home/thomas/.local/opt/orb-nightly/core/bin/orb-locald ]; then
+    BIN="/home/thomas/.local/opt/orb-nightly/core/bin/orb-locald"
+else
+    BIN="$(ls -1t /nix/store/*-orb-core-*/bin/orb-locald 2>/dev/null | head -n 1)"
+fi
+if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
+    echo "ERROR: orb-locald binary not found in NixOS container" >&2
+    exit 1
+fi
+pkill -x orb-locald 2>/dev/null || true
+sleep 0.2
+export ORB_LOCALD_PORT="$PORT"
+export ORB_LOCALD_TOKEN="$TOKEN"
+nohup "$BIN" >/tmp/orb-locald.log 2>&1 </dev/null &
+exit 0
+LDEOF
+                "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/su - "$CONTAINER_USER" -c \
+                    "/tmp/sidesystem-orb-locald-start.sh '${ORB_LOCALD_PORT}' '${ORB_LOCALD_TOKEN}'" >/dev/null 2>&1 || true
+                i=0
+                while [ "$i" -lt 25 ]; do
+                    orb_locald_listening && break
+                    sleep 0.2
+                    i=$((i + 1))
+                done
+            fi
+            if orb_locald_listening; then
+                printf '{"running":true,"port":%s,"token":"%s","hostname":"%s"}\n' \
+                    "$ORB_LOCALD_PORT" "$(json_escape "$ORB_LOCALD_TOKEN")" "$(json_escape "$CONTAINER_HOSTNAME")"
+            else
+                die "orb-locald failed to start on 127.0.0.1:${ORB_LOCALD_PORT}"
+            fi
+            ;;
+        stop)
+            if container_pid >/dev/null 2>&1; then
+                "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c "pkill -x orb-locald 2>/dev/null || true" >/dev/null 2>&1 || true
+            fi
+            printf '{"running":false,"port":%s,"hostname":"%s"}\n' "$ORB_LOCALD_PORT" "$(json_escape "$CONTAINER_HOSTNAME")"
+            ;;
+        status)
+            running="false"
+            if container_pid >/dev/null 2>&1 && orb_locald_listening; then
+                running="true"
+            fi
+            printf '{"running":%s,"port":%s,"token":"%s","hostname":"%s"}\n' \
+                "$running" "$ORB_LOCALD_PORT" "$(json_escape "$ORB_LOCALD_TOKEN")" "$(json_escape "$CONTAINER_HOSTNAME")"
+            ;;
+        *)
+            die "Usage: sidesystem-ctl orb-locald <start|stop|status>"
+            ;;
+    esac
+}
+
 usage() {
     cat <<'EOF'
 Usage: sidesystem-ctl <command> [args...]
@@ -1507,8 +1755,10 @@ Commands:
   autostart <on|off>                         Enable/disable Magisk boot autostart
   sshd <on|off>                              Start/stop sshd.service inside container
   gpu <sw|hw>                                Persist GPU rendering mode (llvmpipe / Zink+Turnip)
+  mesh <status|up|down|reconnect>            Manage Lean-Mesh WireGuard & Android netd bypass rules
   clipboard <set <base64-text>|get>          Bridge Android clipboard with Wayland
   backup now                                 Trigger razr-restic backup in background
+  orb-locald <start|stop|status>             Manage headless Orb local daemon (no desktop needed)
   logs                                       Show last 60 lines of container/Hyprland/wayvnc logs
 EOF
 }
@@ -1529,8 +1779,10 @@ main() {
         autostart)  cmd_autostart "$@" ;;
         sshd)       cmd_sshd "$@" ;;
         gpu)        cmd_gpu "$@" ;;
+        mesh)       cmd_mesh "$@" ;;
         clipboard)  cmd_clipboard "$@" ;;
         backup)     cmd_backup "$@" ;;
+        orb-locald) cmd_orb_locald "$@" ;;
         logs)       cmd_logs "$@" ;;
         -h|--help|"") usage ;;
         *)         usage >&2; die "Unknown command: ${cmd}" ;;
