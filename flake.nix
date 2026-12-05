@@ -41,6 +41,11 @@
       url = "github:Th0rgal/fuji-bridge";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    folio-photos = {
+      url = "github:Th0rgal/folio-photos";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

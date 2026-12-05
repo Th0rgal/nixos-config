@@ -93,6 +93,26 @@
         "type": "github"
       }
     },
+    "folio-photos": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796490954,
+        "narHash": "sha256-4nX4J9XfrX/6sHqaI09HHXfUWtIbABytETSWGLFtes0=",
+        "owner": "Th0rgal",
+        "repo": "folio-photos",
+        "rev": "d340ba14db58a3598a0ec29b20512dd2ab3943f4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Th0rgal",
+        "repo": "folio-photos",
+        "type": "github"
+      }
+    },
     "fuji-bridge": {
       "inputs": {
         "lean-ui": "lean-ui",
@@ -101,11 +121,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795895029,
-        "narHash": "sha256-0Jp4H+Bxouu0y9IWk4Xdjdsnub8jQwXkKzKFgMt+yLg=",
+        "lastModified": 1796320880,
+        "narHash": "sha256-ntzi9JisV1gAOiGd8mXlPXiADlw8h8Ev4Kn8+cudz1A=",
         "owner": "Th0rgal",
         "repo": "fuji-bridge",
-        "rev": "8ce899c97e4b2c7d90533c72ffbe8314e67ea6c7",
+        "rev": "1ef0444117696a30e59cbe86db2182fdd27f4408",
         "type": "github"
       },
       "original": {
@@ -174,11 +194,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1794132860,
-        "narHash": "sha256-iGNtQnUZsi+v6/4NbtYr+dsmASa6GkzXtUcTpE8F3mE=",
+        "lastModified": 1796022594,
+        "narHash": "sha256-Qe8pt4CGwko+PM9q69RPUXo2SzxUH7IRA0hUMj6rzn4=",
         "owner": "nix-community",
         "repo": "nix-index-database",
-        "rev": "af9249ca33bc2efaae5d071e4c67ddef19dcb681",
+        "rev": "dc814325a5da6712f1eaa5f99cfa5f9ce4aa3cb5",
         "type": "github"
       },
       "original": {
@@ -475,6 +495,7 @@
           "omarchnix",
           "apple-silicon-support"
         ],
+        "folio-photos": "folio-photos",
         "fuji-bridge": "fuji-bridge",
         "home-manager": [
           "omarchnix",
