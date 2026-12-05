@@ -100,11 +100,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796490954,
-        "narHash": "sha256-4nX4J9XfrX/6sHqaI09HHXfUWtIbABytETSWGLFtes0=",
+        "lastModified": 1796491946,
+        "narHash": "sha256-Ae0j0W0ZF4kOgr76MX4vI42XVAbgabNV8gefhst9Sj0=",
         "owner": "Th0rgal",
         "repo": "folio-photos",
-        "rev": "d340ba14db58a3598a0ec29b20512dd2ab3943f4",
+        "rev": "920a4878de8c204d4906cc875224a84e54d3fbf7",
         "type": "github"
       },
       "original": {
