@@ -19,17 +19,23 @@
 }:
 let
   pname = "gnosisvpn";
-  version = "1.1.0";
+  version = "1.3.1";
+
+  # Prefer immutable GitHub Releases over the APT pool, which prunes older .deb
+  # files on every release and breaks historical NixOS rebuilds with HTTP 404.
+  fetchDeb =
+    arch: hash:
+    fetchurl {
+      urls = [
+        "https://github.com/gnosis/gnosis_vpn/releases/download/v${version}/gnosisvpn_${version}_${arch}.deb"
+        "https://download.vpn.gnosis.eth.limo/linux/apt/pool/main/g/gnosisvpn/gnosisvpn_${version}_${arch}.deb"
+      ];
+      inherit hash;
+    };
 
   srcs = {
-    aarch64-linux = fetchurl {
-      url = "https://download.vpn.gnosis.eth.limo/linux/apt/pool/main/g/gnosisvpn/gnosisvpn_${version}_arm64.deb";
-      hash = "sha256-cGprZCnTfq6DMbdmtocgIvsBVbSupnusXM3ZFKMbf6Q=";
-    };
-    x86_64-linux = fetchurl {
-      url = "https://download.vpn.gnosis.eth.limo/linux/apt/pool/main/g/gnosisvpn/gnosisvpn_${version}_amd64.deb";
-      hash = "sha256-yUTilMQIkW0hpi4pJir1LV8PZv5nFQVtM8H0B1WddxI=";
-    };
+    aarch64-linux = fetchDeb "arm64" "sha256-NblDyjibbLtIMsbH496Jghk+jlpzLY0jEfqCflgz2S4=";
+    x86_64-linux = fetchDeb "amd64" "sha256-9W7Ig07ZbHANb6y57bfp2hL2Ms2U/2u2jrQ6jW1TUY0=";
   };
 in
 stdenvNoCC.mkDerivation {
