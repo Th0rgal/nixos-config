@@ -129,7 +129,7 @@ let
           om_orb_rev=$(jq -r '.nodes.orb.locked.rev // empty' "$omarchnix/flake.lock" 2>/dev/null || true)
           fl_orb_rev=$(jq -r '.nodes.orb.locked.rev // empty' "$flake/flake.lock" 2>/dev/null || true)
           if [ -n "$om_orb_rev" ] && [ "$om_orb_rev" != "$fl_orb_rev" ]; then
-            echo "rebuild: syncing omarchnix/orb to ${om_orb_rev:0:9} (from $omarchnix/flake.lock)" >&2
+            echo "rebuild: syncing omarchnix/orb to ''${om_orb_rev:0:9} (from $omarchnix/flake.lock)" >&2
             overrides+=(--override-input omarchnix/orb "github:Th0rgal/orb/$om_orb_rev")
           fi
         fi
