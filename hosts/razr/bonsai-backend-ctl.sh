@@ -40,7 +40,13 @@ case "$ACTION" in
     if [ "$MODE" != "bonsai" ] && [ -x "$TRI_DIR/bin/llama-server" ] && [ -f "$QWEN4_MODEL" ]; then
       mkdir -p "$QWEN4_CACHE"
       AVAIL_KB="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 8500000)"
-      if [ "$AVAIL_KB" -ge 8200000 ]; then
+      if [ "$QWEN4_MODEL" = "$QWEN4_IQ2_MODEL" ]; then
+        if [ "$AVAIL_KB" -ge 8800000 ]; then
+          OT_SPEC="per_layer_tok_embd=CPU,blk\.([0-9]|1[01])\.ffn_.*_exps=CPU,blk\.1[2-5]\.ffn_.*_exps=Vulkan0"
+        else
+          OT_SPEC="per_layer_tok_embd=CPU,blk\.([0-9]|1[0-7])\.ffn_.*_exps=CPU,blk\.(18|19|2[01])\.ffn_.*_exps=Vulkan0"
+        fi
+      elif [ "$AVAIL_KB" -ge 8200000 ]; then
         # 32 layers on HTP0+Vulkan0 (IQ2_XXS on Vulkan0, 0 Q1_0 on Vulkan0), ~2.5 GiB MemAvailable margin
         OT_SPEC="per_layer_tok_embd=CPU,blk\.[0-7]\.ffn_.*_exps=CPU,blk\.2[4-7]\.ffn_.*_exps=Vulkan0"
       else
