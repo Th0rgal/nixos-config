@@ -125,6 +125,14 @@ let
           echo "rebuild: using local scribe at $scribe ($(git -C "$scribe" rev-parse --short HEAD 2>/dev/null || echo '?')$(git -C "$scribe" diff --quiet 2>/dev/null || echo ', dirty'))" >&2
           overrides+=(--override-input omarchnix/scribe "path:$scribe")
         fi
+        if [ "$local_orb" = 0 ] && [ "$bump_orb" = 0 ] && [ -f "$omarchnix/flake.lock" ]; then
+          om_orb_rev=$(jq -r '.nodes.orb.locked.rev // empty' "$omarchnix/flake.lock" 2>/dev/null || true)
+          fl_orb_rev=$(jq -r '.nodes.orb.locked.rev // empty' "$flake/flake.lock" 2>/dev/null || true)
+          if [ -n "$om_orb_rev" ] && [ "$om_orb_rev" != "$fl_orb_rev" ]; then
+            echo "rebuild: syncing omarchnix/orb to ${om_orb_rev:0:9} (from $omarchnix/flake.lock)" >&2
+            overrides+=(--override-input omarchnix/orb "github:Th0rgal/orb/$om_orb_rev")
+          fi
+        fi
       elif [ "$bump_orb" = 1 ]; then
         echo "rebuild: --bump-orb needs a local omarchnix checkout at $omarchnix" >&2
         exit 2
