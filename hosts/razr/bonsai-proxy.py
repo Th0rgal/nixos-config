@@ -196,6 +196,11 @@ def compact_opencode_payload(body: bytes) -> bytes:
         if kept:
             payload["tools"] = kept
             changed = True
+    for mk in ("max_tokens", "max_completion_tokens"):
+        mv = payload.get(mk)
+        if isinstance(mv, int) and mv > 2048:
+            payload[mk] = 2048
+            changed = True
     if "chat_template_kwargs" not in payload and not payload.get("reasoning_effort"):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
         changed = True

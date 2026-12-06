@@ -62,7 +62,6 @@ case "$ACTION" in
         --no-repack -lm mmap --fit off \
         -ot "$OT_SPEC" \
         --reasoning-budget 0 \
-        --spec-type ngram-simple --spec-draft-n-min 2 --spec-draft-n-max 4 \
         --jinja --metrics >"$LOG" 2>&1 </dev/null &
       echo "OK started"
       exit 0
