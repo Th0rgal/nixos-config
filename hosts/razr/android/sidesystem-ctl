@@ -1671,20 +1671,28 @@ ensure_bonsai_proxy() {
     if bonsai_proxy_listening; then
         return 0
     fi
-    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/su - "$CONTAINER_USER" -c '
-        if [ -f /home/thomas/bonsai-shootout/bonsai-proxy.py ]; then
-            export BONSAI_PORT=8090
-            export BONSAI_BACKEND_PORT=8092
-            export BONSAI_BACKEND_VERSION=tri-v2-npu
-            export BONSAI_BRIDGE_SOCK=/var/lib/sidesystem/bridge.sock
-            export BONSAI_MODE=npu
-            export BONSAI_IDLE_TIMEOUT=180
-            export BONSAI_WAKE_TIMEOUT=150
-            export BONSAI_MAX_BATT_C=46.0
-            export BONSAI_PROMPT_CACHE_DIR=/home/thomas/bonsai-shootout/prompt-cache-qwen4
-            nohup python3 /home/thomas/bonsai-shootout/bonsai-proxy.py >/home/thomas/bonsai-shootout/bonsai-proxy.log 2>&1 </dev/null &
-        fi
-    ' >/dev/null 2>&1 || true
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c 'cat > /tmp/sidesystem-bonsai-proxy-start.sh && chmod 755 /tmp/sidesystem-bonsai-proxy-start.sh' <<'BPEOF'
+#!/bin/sh
+set -u
+export HOME="/home/thomas"
+export USER="thomas"
+export PATH="/home/thomas/.local/bin:/run/current-system/sw/bin:/etc/profiles/per-user/thomas/bin:/home/thomas/.nix-profile/bin:/usr/bin:/bin"
+PYBIN="$(command -v python3 2>/dev/null || ls -1 /nix/store/*-python3-3.*/bin/python3 2>/dev/null | grep -v -- "-env/" | head -n 1)"
+if [ -n "$PYBIN" ] && [ -x "$PYBIN" ] && [ -f /home/thomas/bonsai-shootout/bonsai-proxy.py ]; then
+    export BONSAI_PORT=8090
+    export BONSAI_BACKEND_PORT=8092
+    export BONSAI_BACKEND_VERSION=tri-v2-npu
+    export BONSAI_BRIDGE_SOCK=/var/lib/sidesystem/bridge.sock
+    export BONSAI_MODE=npu
+    export BONSAI_IDLE_TIMEOUT=180
+    export BONSAI_WAKE_TIMEOUT=150
+    export BONSAI_MAX_BATT_C=46.0
+    export BONSAI_PROMPT_CACHE_DIR=/home/thomas/bonsai-shootout/prompt-cache-qwen4
+    nohup "$PYBIN" /home/thomas/bonsai-shootout/bonsai-proxy.py >/home/thomas/bonsai-shootout/bonsai-proxy.log 2>&1 </dev/null &
+fi
+BPEOF
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/su - "$CONTAINER_USER" -s /bin/sh -c \
+        "/tmp/sidesystem-bonsai-proxy-start.sh" >/dev/null 2>&1 || true
 }
 
 cmd_orb_locald() {
