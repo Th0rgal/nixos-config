@@ -1,6 +1,6 @@
-# Local Ternary Bonsai 2.5 27B (Hexagon V79 NPU) + Local Orb Core stack for Razr 60 Ultra.
+# Local Qwen4-35B-A3B + Engram 20B Tri-Engine v2 (Hexagon V79 + Adreno 830 + Oryon) + Local Orb Core stack for Razr 60 Ultra.
 # Keeps model RAM at 0 MiB when idle (wake-on-request + 180s idle-unload + 46 C thermal guard
-# + UFS 4.0 prefix-state cache for sub-second OpenCode Turn-1).
+# + UFS 4.0 prefix-state cache for fast OpenCode / Pi turns).
 {
   lib,
   pkgs,
@@ -44,17 +44,19 @@ let
 in
 {
   systemd.services.bonsai-proxy = {
-    description = "Ternary Bonsai 2.5 27B wake-on-request & UFS prompt-cache proxy (:8090 -> :8092)";
+    description = "Qwen4 35B Tri-Engine v2 wake-on-request & UFS prompt-cache proxy (:8090 -> :8092)";
     wantedBy = [ "multi-user.target" ];
     after = [ "network.target" ];
     environment = {
       BONSAI_PORT = "8090";
       BONSAI_BACKEND_PORT = "8092";
+      BONSAI_BACKEND_VERSION = "tri-v2-npu";
       BONSAI_BRIDGE_SOCK = "/var/lib/sidesystem/bridge.sock";
       BONSAI_MODE = "npu";
       BONSAI_IDLE_TIMEOUT = "180";
+      BONSAI_WAKE_TIMEOUT = "150";
       BONSAI_MAX_BATT_C = "46.0";
-      BONSAI_PROMPT_CACHE_DIR = "/home/thomas/bonsai-shootout/prompt-cache";
+      BONSAI_PROMPT_CACHE_DIR = "/home/thomas/bonsai-shootout/prompt-cache-qwen4";
     };
     serviceConfig = {
       User = "thomas";

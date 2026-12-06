@@ -1663,6 +1663,30 @@ orb_locald_listening() {
     ss -tln 2>/dev/null | grep -q ":${ORB_LOCALD_PORT} "
 }
 
+bonsai_proxy_listening() {
+    ss -tln 2>/dev/null | grep -q ":8090 "
+}
+
+ensure_bonsai_proxy() {
+    if bonsai_proxy_listening; then
+        return 0
+    fi
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/su - "$CONTAINER_USER" -c '
+        if [ -f /home/thomas/bonsai-shootout/bonsai-proxy.py ]; then
+            export BONSAI_PORT=8090
+            export BONSAI_BACKEND_PORT=8092
+            export BONSAI_BACKEND_VERSION=tri-v2-npu
+            export BONSAI_BRIDGE_SOCK=/var/lib/sidesystem/bridge.sock
+            export BONSAI_MODE=npu
+            export BONSAI_IDLE_TIMEOUT=180
+            export BONSAI_WAKE_TIMEOUT=150
+            export BONSAI_MAX_BATT_C=46.0
+            export BONSAI_PROMPT_CACHE_DIR=/home/thomas/bonsai-shootout/prompt-cache-qwen4
+            nohup python3 /home/thomas/bonsai-shootout/bonsai-proxy.py >/home/thomas/bonsai-shootout/bonsai-proxy.log 2>&1 </dev/null &
+        fi
+    ' >/dev/null 2>&1 || true
+}
+
 cmd_orb_locald() {
     sub="${1:-status}"
     require_droidspaces
@@ -1674,6 +1698,7 @@ cmd_orb_locald() {
                 cmd_container_start
                 sleep 2
             fi
+            ensure_bonsai_proxy
             if ! orb_locald_listening; then
                 log "Starting headless orb-locald inside '${CONTAINER_NAME}' on 127.0.0.1:${ORB_LOCALD_PORT}..."
                 "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c 'cat > /tmp/sidesystem-orb-locald-start.sh && chmod 755 /tmp/sidesystem-orb-locald-start.sh' <<'LDEOF'

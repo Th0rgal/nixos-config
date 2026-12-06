@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Wake-on-request, idle-unload, thermal-guard & UFS 4.0 prefix-state cache proxy
-for Ternary Bonsai 2.5 27B on Motorola Razr 60 Ultra (Hexagon V79 NPU)."""
+for Qwen4-35B-A3B + Engram 20B Tri-Engine v2 on Motorola Razr 60 Ultra (Hexagon V79 + Adreno + Oryon)."""
 
 import hashlib
 import http.client
@@ -17,14 +17,14 @@ BACKEND_PORT = int(os.environ.get("BONSAI_BACKEND_PORT", "8092"))
 BRIDGE_SOCK = os.environ.get("BONSAI_BRIDGE_SOCK", "/var/lib/sidesystem/bridge.sock")
 MODE = os.environ.get("BONSAI_MODE", "npu")
 IDLE_TIMEOUT = int(os.environ.get("BONSAI_IDLE_TIMEOUT", "180"))
-WAKE_TIMEOUT = int(os.environ.get("BONSAI_WAKE_TIMEOUT", "60"))
+WAKE_TIMEOUT = int(os.environ.get("BONSAI_WAKE_TIMEOUT", "150"))
 BURST_MAX_BATT_C = float(os.environ.get("BONSAI_BURST_MAX_BATT_C", "40.0"))
 BURST_MAX_SOC_C = float(os.environ.get("BONSAI_BURST_MAX_SOC_C", "68.0"))
 MAX_BATT_TEMP_C = float(os.environ.get("BONSAI_MAX_BATT_C", "45.0"))
 MAX_SOC_TEMP_C = float(os.environ.get("BONSAI_MAX_SOC_C", "85.0"))
 CACHE_DIR = os.environ.get(
     "BONSAI_PROMPT_CACHE_DIR",
-    os.path.expanduser("~/bonsai-shootout/prompt-cache"),
+    os.path.expanduser("~/bonsai-shootout/prompt-cache-qwen4"),
 )
 MIN_CACHE_PREFIX_BYTES = int(os.environ.get("BONSAI_MIN_CACHE_BYTES", "1024"))
 
@@ -38,8 +38,10 @@ thermal_tier = "eco"
 slot_loaded_hash: str | None = None
 live_tok_s: float = 0.0
 last_tok_s: float = 0.0
+last_ttft_ms: float = 0.0
+last_wake_ms: float = 0.0
 tokens_generated: int = 0
-BACKEND_VERSION = os.environ.get("BONSAI_BACKEND_VERSION", "npu-v8")
+BACKEND_VERSION = os.environ.get("BONSAI_BACKEND_VERSION", "tri-v2-npu")
 
 
 def log(msg: str) -> None:
@@ -120,7 +122,7 @@ def stop_backend(new_state: str) -> None:
 
 
 def ensure_awake() -> tuple[bool, str]:
-    global last_activity, state, slot_loaded_hash
+    global last_activity, state, slot_loaded_hash, last_wake_ms
     batt = read_batt_c()
     if batt >= MAX_BATT_TEMP_C:
         with lock:
@@ -130,9 +132,11 @@ def ensure_awake() -> tuple[bool, str]:
         last_activity = time.monotonic()
         if backend_healthy():
             state = "ready"
+            last_wake_ms = 0.0
             return True, "ok"
         state = "starting"
         slot_loaded_hash = None
+        t_wake0 = time.monotonic()
         res = bridge_cmd(f"BONSAI_START {MODE}")
         if not res.startswith("OK"):
             state = "error"
@@ -143,6 +147,8 @@ def ensure_awake() -> tuple[bool, str]:
             with lock:
                 state = "ready"
                 last_activity = time.monotonic()
+                last_wake_ms = (time.monotonic() - t_wake0) * 1000.0
+            log(f"backend woke up in {last_wake_ms:.0f} ms")
             return True, "ok"
         time.sleep(0.5)
     with lock:
@@ -190,6 +196,9 @@ def compact_opencode_payload(body: bytes) -> bytes:
         if kept:
             payload["tools"] = kept
             changed = True
+    if "chat_template_kwargs" not in payload and not payload.get("reasoning_effort"):
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
+        changed = True
     if not changed:
         return body
     new_body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -303,7 +312,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _proxy(self, method: str):
-        global active_reqs, last_activity, phase, live_tok_s, last_tok_s, tokens_generated
+        global active_reqs, last_activity, phase, live_tok_s, last_tok_s, last_ttft_ms, tokens_generated
         if self.path == "/health":
             self._send_json(
                 200,
@@ -312,12 +321,15 @@ class Handler(BaseHTTPRequestHandler):
                     "state": state,
                     "phase": phase,
                     "backend": BACKEND_VERSION,
+                    "model": "qwen4-35b-a3b-tri",
                     "thermal_tier": thermal_tier,
                     "mode": MODE,
                     "batt_c": read_batt_c(),
                     "soc_c": read_soc_c(),
                     "tok_s": round(live_tok_s, 2),
                     "last_tok_s": round(last_tok_s, 2),
+                    "last_ttft_ms": round(last_ttft_ms, 1),
+                    "last_wake_ms": round(last_wake_ms, 1),
                     "tokens_generated": tokens_generated,
                     "slot_loaded_hash": slot_loaded_hash,
                 },
@@ -330,10 +342,15 @@ class Handler(BaseHTTPRequestHandler):
                     "object": "list",
                     "data": [
                         {
+                            "id": "qwen4-35b-a3b-tri",
+                            "object": "model",
+                            "owned_by": "bonsai-local",
+                        },
+                        {
                             "id": "ternary-bonsai-2.5-27b",
                             "object": "model",
                             "owned_by": "bonsai-local",
-                        }
+                        },
                     ],
                 },
             )
@@ -365,7 +382,9 @@ class Handler(BaseHTTPRequestHandler):
             live_tok_s = 0.0
             tokens_generated = 0
             regulate_thermal(True)
-        last_therm = time.monotonic()
+        req_t0 = time.monotonic()
+        first_token_logged = False
+        last_therm = req_t0
         tok_times: list[float] = []
         tok_count = 0
         resp_status = 0
@@ -400,6 +419,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 now = time.monotonic()
                 n_sse = chunk.count(b"data: {")
+                if not first_token_logged and (n_sse > 0 or (not is_sse and resp_status == 200 and len(chunk) > 0)):
+                    first_token_logged = True
+                    with lock:
+                        last_ttft_ms = (now - req_t0) * 1000.0
+                    log(f"first token delivered in {last_ttft_ms:.0f} ms (wake={last_wake_ms:.0f} ms)")
                 if n_sse > 0:
                     for _ in range(n_sse):
                         tok_times.append(now)
