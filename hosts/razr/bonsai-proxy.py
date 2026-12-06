@@ -318,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _proxy(self, method: str):
-        global active_reqs, last_activity, phase, live_tok_s, last_tok_s, last_ttft_ms, tokens_generated
+        global active_reqs, last_activity, phase, live_tok_s, last_tok_s, last_ttft_ms, tokens_generated, slot_loaded_hash
         if self.path == "/health":
             self._send_json(
                 200,
