@@ -335,7 +335,7 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
             return
-        if self.path == "/v1/models" and method == "GET" and not backend_healthy():
+        if self.path == "/v1/models" and method == "GET":
             self._send_json(
                 200,
                 {

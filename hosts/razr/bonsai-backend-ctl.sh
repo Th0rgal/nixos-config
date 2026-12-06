@@ -54,6 +54,7 @@ case "$ACTION" in
 
       nohup "$TRI_DIR/safe_run.sh" "$TRI_DIR/bin/llama-server" \
         -m "$QWEN4_MODEL" \
+        -a qwen4-35b-a3b-tri \
         --host 127.0.0.1 --port 8092 \
         -dev HTP0,Vulkan0 -ts 100/0 -ngl 99 -t 6 -c 8192 -np 1 -cram 0 -b 512 -ub 512 \
         --ctx-checkpoints 4 --slot-save-path "$QWEN4_CACHE" \
