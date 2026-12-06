@@ -10,7 +10,13 @@ MODE="${2:-npu}"
 LOG="/data/local/tmp/bonsai-shootout/llama-server.log"
 
 TRI_DIR="/data/local/tmp/bonsai-shootout/qwen4-tri-v2"
-QWEN4_MODEL="/data/local/tmp/bonsai-shootout/models/qwen4-hmx/Qwen4-35B-A3B-Full40-HMX-Compact-00001-of-00002.gguf"
+QWEN4_IQ2_MODEL="/data/local/tmp/bonsai-shootout/models/qwen4-hmx/Qwen4-35B-A3B-Full40-HMX-IQ2XXS-00001-of-00002.gguf"
+QWEN4_COMPACT_MODEL="/data/local/tmp/bonsai-shootout/models/qwen4-hmx/Qwen4-35B-A3B-Full40-HMX-Compact-00001-of-00002.gguf"
+if [ -f "$QWEN4_IQ2_MODEL" ]; then
+  QWEN4_MODEL="$QWEN4_IQ2_MODEL"
+else
+  QWEN4_MODEL="$QWEN4_COMPACT_MODEL"
+fi
 QWEN4_CACHE="/data/local/nixos/mnt/home/thomas/bonsai-shootout/prompt-cache-qwen4"
 
 BONSAI_MODEL="/data/local/nixos/mnt/home/thomas/bonsai-shootout/models/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf"

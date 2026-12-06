@@ -30,6 +30,7 @@ MIN_CACHE_PREFIX_BYTES = int(os.environ.get("BONSAI_MIN_CACHE_BYTES", "1024"))
 
 lock = threading.RLock()
 slot_lock = threading.Lock()
+backend_req_lock = threading.Lock()
 last_activity = time.monotonic()
 active_reqs = 0
 state = "idle"
@@ -377,97 +378,106 @@ class Handler(BaseHTTPRequestHandler):
             body = compact_opencode_payload(body)
             hdrs["Content-Length"] = str(len(body))
             prefix_hash, _ = extract_prefix_hash(body)
-            if prefix_hash:
-                maybe_restore_prefix(prefix_hash)
 
-        with lock:
-            active_reqs += 1
-            last_activity = time.monotonic()
-            phase = "prefill"
-            live_tok_s = 0.0
-            tokens_generated = 0
-            regulate_thermal(True)
-        req_t0 = time.monotonic()
-        first_token_logged = False
-        last_therm = req_t0
-        tok_times: list[float] = []
-        tok_count = 0
-        resp_status = 0
-        try:
-            conn = http.client.HTTPConnection("127.0.0.1", BACKEND_PORT, timeout=600)
-            conn.request(method, self.path, body=body, headers=hdrs)
-            resp = conn.getresponse()
-            resp_status = resp.status
-            self.send_response(resp.status)
-            is_chunked = False
-            is_sse = False
-            for k, v in resp.getheaders():
-                kl = k.lower()
-                if kl in ("connection", "keep-alive"):
-                    continue
-                if kl == "transfer-encoding" and "chunked" in v.lower():
-                    is_chunked = True
-                if kl == "content-type" and "text/event-stream" in v.lower():
-                    is_sse = True
-                self.send_header(k, v)
-            self.send_header("X-Accel-Buffering", "no")
-            self.send_header("Connection", "close")
-            self.end_headers()
-            while True:
-                chunk = resp.readline() if is_sse else resp.read(4096)
-                if not chunk:
-                    break
-                if is_chunked:
-                    self.wfile.write(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")
+        # Serialize requests against the single-slot (`-np 1`) NPU backend so OpenCode's
+        # concurrent title-generation request never races with `maybe_restore_prefix` on slot 0.
+        with backend_req_lock:
+            if method == "POST" and self.path.startswith("/v1/chat/completions"):
+                if prefix_hash:
+                    maybe_restore_prefix(prefix_hash)
                 else:
-                    self.wfile.write(chunk)
-                self.wfile.flush()
-                now = time.monotonic()
-                n_sse = chunk.count(b"data: {")
-                if not first_token_logged and (n_sse > 0 or (not is_sse and resp_status == 200 and len(chunk) > 0)):
-                    first_token_logged = True
-                    with lock:
-                        last_ttft_ms = (now - req_t0) * 1000.0
-                    log(f"first token delivered in {last_ttft_ms:.0f} ms (wake={last_wake_ms:.0f} ms)")
-                if n_sse > 0:
-                    for _ in range(n_sse):
-                        tok_times.append(now)
-                    tok_count += n_sse
-                    # Rolling 2.5s window (min 0.5s span to avoid burst spikes)
-                    cutoff = now - 2.5
-                    while tok_times and tok_times[0] < cutoff:
-                        tok_times.pop(0)
-                    span = max(now - tok_times[0], 0.5) if len(tok_times) > 1 else 0.5
-                    rate = len(tok_times) / span
-                    with lock:
-                        phase = "decoding"
-                        tokens_generated = tok_count
-                        live_tok_s = rate
-                        last_tok_s = rate
-                with lock:
-                    last_activity = now
-                    if now - last_therm >= 1.0:
-                        regulate_thermal(True)
-                        last_therm = now
-            if is_chunked:
-                self.wfile.write(b"0\r\n\r\n")
-                self.wfile.flush()
-            conn.close()
-        except Exception as e:
-            try:
-                self._send_json(502, {"error": {"message": str(e)}})
-            except Exception:
-                pass
-        finally:
+                    # Non-cached short request (e.g. title prompt) will overwrite slot 0's KV prefix
+                    with slot_lock:
+                        slot_loaded_hash = None
+
             with lock:
-                active_reqs = max(0, active_reqs - 1)
+                active_reqs += 1
                 last_activity = time.monotonic()
-                if active_reqs == 0:
-                    phase = "idle"
-                    live_tok_s = 0.0
-                    regulate_thermal(False)
-        if prefix_hash and resp_status == 200:
-            maybe_save_prefix(prefix_hash)
+                phase = "prefill"
+                live_tok_s = 0.0
+                tokens_generated = 0
+                regulate_thermal(True)
+            req_t0 = time.monotonic()
+            first_token_logged = False
+            last_therm = req_t0
+            tok_times: list[float] = []
+            tok_count = 0
+            resp_status = 0
+            try:
+                conn = http.client.HTTPConnection("127.0.0.1", BACKEND_PORT, timeout=600)
+                conn.request(method, self.path, body=body, headers=hdrs)
+                resp = conn.getresponse()
+                resp_status = resp.status
+                self.send_response(resp.status)
+                is_chunked = False
+                is_sse = False
+                for k, v in resp.getheaders():
+                    kl = k.lower()
+                    if kl in ("connection", "keep-alive"):
+                        continue
+                    if kl == "transfer-encoding" and "chunked" in v.lower():
+                        is_chunked = True
+                    if kl == "content-type" and "text/event-stream" in v.lower():
+                        is_sse = True
+                    self.send_header(k, v)
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                while True:
+                    chunk = resp.readline() if is_sse else resp.read(4096)
+                    if not chunk:
+                        break
+                    if is_chunked:
+                        self.wfile.write(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")
+                    else:
+                        self.wfile.write(chunk)
+                    self.wfile.flush()
+                    now = time.monotonic()
+                    n_sse = chunk.count(b"data: {")
+                    if not first_token_logged and (n_sse > 0 or (not is_sse and resp_status == 200 and len(chunk) > 0)):
+                        first_token_logged = True
+                        with lock:
+                            last_ttft_ms = (now - req_t0) * 1000.0
+                        log(f"first token delivered in {last_ttft_ms:.0f} ms (wake={last_wake_ms:.0f} ms)")
+                    if n_sse > 0:
+                        for _ in range(n_sse):
+                            tok_times.append(now)
+                        tok_count += n_sse
+                        # Rolling 2.5s window (min 0.5s span to avoid burst spikes)
+                        cutoff = now - 2.5
+                        while tok_times and tok_times[0] < cutoff:
+                            tok_times.pop(0)
+                        span = max(now - tok_times[0], 0.5) if len(tok_times) > 1 else 0.5
+                        rate = len(tok_times) / span
+                        with lock:
+                            phase = "decoding"
+                            tokens_generated = tok_count
+                            live_tok_s = rate
+                            last_tok_s = rate
+                    with lock:
+                        last_activity = now
+                        if now - last_therm >= 1.0:
+                            regulate_thermal(True)
+                            last_therm = now
+                if is_chunked:
+                    self.wfile.write(b"0\r\n\r\n")
+                    self.wfile.flush()
+                conn.close()
+            except Exception as e:
+                try:
+                    self._send_json(502, {"error": {"message": str(e)}})
+                except Exception:
+                    pass
+            finally:
+                with lock:
+                    active_reqs = max(0, active_reqs - 1)
+                    last_activity = time.monotonic()
+                    if active_reqs == 0:
+                        phase = "idle"
+                        live_tok_s = 0.0
+                        regulate_thermal(False)
+            if prefix_hash and resp_status == 200:
+                maybe_save_prefix(prefix_hash)
 
     def do_GET(self):
         self._proxy("GET")
