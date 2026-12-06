@@ -361,10 +361,6 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
             return
-        ok, msg = ensure_awake()
-        if not ok:
-            self._send_json(503, {"error": {"message": msg, "type": "bonsai_unavailable"}})
-            return
         length = int(self.headers.get("Content-Length", "0") or "0")
         body = self.rfile.read(length) if length > 0 else b""
         hdrs = {
@@ -379,9 +375,13 @@ class Handler(BaseHTTPRequestHandler):
             hdrs["Content-Length"] = str(len(body))
             prefix_hash, _ = extract_prefix_hash(body)
 
-        # Serialize requests against the single-slot (`-np 1`) NPU backend so OpenCode's
-        # concurrent title-generation request never races with `maybe_restore_prefix` on slot 0.
+        # Serialize wake + slot-0 prefix restore + inference against the single-slot (`-np 1`) NPU backend
+        # so OpenCode's concurrent title-generation request never double-wakes or races on slot 0.
         with backend_req_lock:
+            ok, msg = ensure_awake()
+            if not ok:
+                self._send_json(503, {"error": {"message": msg, "type": "bonsai_unavailable"}})
+                return
             if method == "POST" and self.path.startswith("/v1/chat/completions"):
                 if prefix_hash:
                     maybe_restore_prefix(prefix_hash)

@@ -41,8 +41,8 @@ case "$ACTION" in
       mkdir -p "$QWEN4_CACHE"
       AVAIL_KB="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 8500000)"
       if [ "$QWEN4_MODEL" = "$QWEN4_IQ2_MODEL" ]; then
-        if [ "$AVAIL_KB" -ge 8800000 ]; then
-          OT_SPEC="per_layer_tok_embd=CPU,blk\.([0-9]|1[01])\.ffn_.*_exps=CPU,blk\.1[2-5]\.ffn_.*_exps=Vulkan0"
+        if [ "$AVAIL_KB" -ge 9600000 ]; then
+          OT_SPEC="per_layer_tok_embd=CPU,blk\.([0-9]|1[0-3])\.ffn_.*_exps=CPU,blk\.1[4-7]\.ffn_.*_exps=Vulkan0"
         else
           OT_SPEC="per_layer_tok_embd=CPU,blk\.([0-9]|1[0-7])\.ffn_.*_exps=CPU,blk\.(18|19|2[01])\.ffn_.*_exps=Vulkan0"
         fi
