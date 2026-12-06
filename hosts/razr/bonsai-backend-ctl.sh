@@ -10,12 +10,17 @@ MODE="${2:-npu}"
 LOG="/data/local/tmp/bonsai-shootout/llama-server.log"
 
 TRI_DIR="/data/local/tmp/bonsai-shootout/qwen4-tri-v2"
-QWEN4_IQ2_MODEL="/data/local/tmp/bonsai-shootout/models/qwen4-hmx/Qwen4-35B-A3B-Full40-HMX-IQ2XXS-00001-of-00002.gguf"
 QWEN4_COMPACT_MODEL="/data/local/tmp/bonsai-shootout/models/qwen4-hmx/Qwen4-35B-A3B-Full40-HMX-Compact-00001-of-00002.gguf"
-if [ -f "$QWEN4_IQ2_MODEL" ]; then
+QWEN4_IQ2_MODEL="/data/local/tmp/bonsai-shootout/models/qwen4-hmx/Qwen4-35B-A3B-Full40-HMX-IQ2XXS-00001-of-00002.gguf"
+# Default to Full40-HMX-Compact (8.895 GiB) so 32-40 layers fit directly on HTP0+Vulkan0
+# within 16 GB RAM (fast 15-53 tok/s prefill even folded at 1.01 GHz + 2.5 GiB free RAM margin).
+# Set QWEN4_PREFER_IQ2=1 to force the 10.07 GiB Full40-HMX-IQ2XXS shard when unfolded.
+if [ "${QWEN4_PREFER_IQ2:-0}" = "1" ] && [ -f "$QWEN4_IQ2_MODEL" ]; then
   QWEN4_MODEL="$QWEN4_IQ2_MODEL"
-else
+elif [ -f "$QWEN4_COMPACT_MODEL" ]; then
   QWEN4_MODEL="$QWEN4_COMPACT_MODEL"
+else
+  QWEN4_MODEL="$QWEN4_IQ2_MODEL"
 fi
 QWEN4_CACHE="/data/local/nixos/mnt/home/thomas/bonsai-shootout/prompt-cache-qwen4"
 
@@ -39,19 +44,24 @@ case "$ACTION" in
 
     if [ "$MODE" != "bonsai" ] && [ -x "$TRI_DIR/bin/llama-server" ] && [ -f "$QWEN4_MODEL" ]; then
       mkdir -p "$QWEN4_CACHE"
+      # Unlock Adreno 830 DVFS ceiling (0 = 1.10 GHz) while NPU+Vulkan0 server is active
+      # so Vulkan0 MoE prefills never hit KGSL 2s TDR when SideSystem returns to eco profile.
+      printf '0\n' > /sys/class/kgsl/kgsl-3d0/max_pwrlevel 2>/dev/null || true
       AVAIL_KB="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 8500000)"
       if [ "$QWEN4_MODEL" = "$QWEN4_IQ2_MODEL" ]; then
-        if [ "$AVAIL_KB" -ge 9600000 ]; then
-          OT_SPEC="per_layer_tok_embd=CPU,blk\.([0-9]|1[0-3])\.ffn_.*_exps=CPU,blk\.1[4-7]\.ffn_.*_exps=Vulkan0"
+        if [ "$AVAIL_KB" -ge 9200000 ]; then
+          # 24 layers on HTP0 + 6 layers on Vulkan0 + 10 layers on CPU (~3.5 GiB MemAvailable margin)
+          OT_SPEC="per_layer_tok_embd=CPU,blk\.[0-9]\.ffn_.*_exps=CPU,blk\.1[0-5]\.ffn_.*_exps=Vulkan0"
         else
-          OT_SPEC="per_layer_tok_embd=CPU,blk\.([0-9]|1[0-7])\.ffn_.*_exps=CPU,blk\.(18|19|2[01])\.ffn_.*_exps=Vulkan0"
+          # Conservative split under heavy Android multitasking (~4.5 GiB MemAvailable margin)
+          OT_SPEC="per_layer_tok_embd=CPU,blk\.([0-9]|1[0-5])\.ffn_.*_exps=CPU,blk\.1[6-9]\.ffn_.*_exps=Vulkan0"
         fi
       elif [ "$AVAIL_KB" -ge 8200000 ]; then
-        # 32 layers on HTP0+Vulkan0 (IQ2_XXS on Vulkan0, 0 Q1_0 on Vulkan0), ~2.5 GiB MemAvailable margin
-        OT_SPEC="per_layer_tok_embd=CPU,blk\.[0-7]\.ffn_.*_exps=CPU,blk\.2[4-7]\.ffn_.*_exps=Vulkan0"
+        # 36 layers on HTP0+Vulkan0 (30 HTP0 + 6 Vulkan0 IQ2_XXS, only 4 CPU MoE layers) -> ~2.6 GiB MemAvailable margin
+        OT_SPEC="per_layer_tok_embd=CPU,blk\.[0-3]\.ffn_.*_exps=CPU,blk\.2[4-9]\.ffn_.*_exps=Vulkan0"
       else
-        # Conservative split under heavy Android multitasking (~3.8 GiB MemAvailable margin)
-        OT_SPEC="per_layer_tok_embd=CPU,blk\.([0-9]|1[0-5])\.ffn_.*_exps=CPU,blk\.2[4-7]\.ffn_.*_exps=Vulkan0"
+        # Conservative split under heavy Android multitasking (~3.6 GiB MemAvailable margin)
+        OT_SPEC="per_layer_tok_embd=CPU,blk\.([0-9]|1[01])\.ffn_.*_exps=CPU,blk\.2[4-9]\.ffn_.*_exps=Vulkan0"
       fi
 
       export LD_LIBRARY_PATH="$TRI_DIR/lib"
@@ -64,11 +74,12 @@ case "$ACTION" in
       export LLAMA_SCHED_ASYNC_OVERLAP="1"
       export MIN_AVAIL_KB="${MIN_AVAIL_KB:-750000}"
 
+      # Keep -b/-ub at 128 so multi-hundred-token Vulkan0 IQ2_XXS prefills never hit Android KGSL TDR (~2s).
       nohup "$TRI_DIR/safe_run.sh" "$TRI_DIR/bin/llama-server" \
         -m "$QWEN4_MODEL" \
         -a qwen4-35b-a3b-tri \
         --host 127.0.0.1 --port 8092 \
-        -dev HTP0,Vulkan0 -ts 100/0 -ngl 99 -t 6 -c 8192 -np 1 -cram 0 -b 512 -ub 512 \
+        -dev HTP0,Vulkan0 -ts 100/0 -ngl 99 -t 6 -c 8192 -np 1 -cram 0 -b 128 -ub 128 \
         --ctx-checkpoints 4 --slot-save-path "$QWEN4_CACHE" \
         -fa on -ctk q8_0 -ctv q8_0 \
         --no-repack -lm mmap --fit off \

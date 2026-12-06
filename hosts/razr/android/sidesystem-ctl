@@ -1102,7 +1102,13 @@ apply_profile_live() {
             cpus="0-5"; mask="3f"; nice_val="5"
             cpu0_gov="walt"; cpu6_gov="walt"
             cpu0_max="1958400"; cpu6_max="1267200"
-            gpu_max_lvl="9"; gpu_min_lvl="13"; gpu_def_lvl="12"
+            # If Vulkan/NPU llama-server is loaded, let KGSL DVFS scale to 0 (1.10 GHz) on bursts
+            # while still idling at level 13 (160 MHz), preventing KGSL 2s TDR timeouts.
+            if pidof llama-server llama-server-npu >/dev/null 2>&1; then
+                gpu_max_lvl="0"; gpu_min_lvl="13"; gpu_def_lvl="10"
+            else
+                gpu_max_lvl="9"; gpu_min_lvl="13"; gpu_def_lvl="12"
+            fi
             blur_passes="1"
             ;;
         balanced)

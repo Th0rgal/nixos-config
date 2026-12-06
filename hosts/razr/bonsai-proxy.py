@@ -212,6 +212,40 @@ def compact_opencode_payload(body: bytes) -> bytes:
     return new_body
 
 
+def is_ephemeral_title_request(body: bytes) -> bool:
+    """Detect OpenCode's background session-title / summary helper (no tools, small payload)
+    so it returns in <5 ms without prefilling 500 tokens or evicting slot 0's agent KV prefix cache."""
+    try:
+        payload = json.loads(body)
+    except Exception:
+        return False
+    if payload.get("tools"):
+        return False
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return False
+    joined = " ".join(
+        json.dumps(m.get("content", "")) for m in messages if isinstance(m, dict)
+    ).lower()
+    return ("title" in joined or "summary" in joined or "topic" in joined) and len(body) < 6000
+
+
+def synthesize_title_from_messages(body: bytes) -> str:
+    try:
+        payload = json.loads(body)
+        for m in reversed(payload.get("messages") or []):
+            if isinstance(m, dict) and m.get("role") == "user":
+                txt = str(m.get("content", "")).strip()
+                # Strip XML/instruction wrappers if OpenCode embeds user text at the end
+                lines = [ln.strip() for ln in txt.splitlines() if ln.strip() and not ln.strip().startswith("<")]
+                cand = (lines[-1] if lines else txt)[:48].strip()
+                if cand:
+                    return cand
+    except Exception:
+        pass
+    return "Local NPU Session"
+
+
 def extract_prefix_hash(body: bytes) -> tuple[str | None, int]:
     """Compute a stable SHA-256 hash over the static system prompt + tools schema."""
     try:
@@ -371,6 +405,69 @@ class Handler(BaseHTTPRequestHandler):
 
         prefix_hash = None
         if method == "POST" and self.path.startswith("/v1/chat/completions") and body:
+            if is_ephemeral_title_request(body):
+                title = synthesize_title_from_messages(body)
+                stream = False
+                try:
+                    stream = bool(json.loads(body).get("stream"))
+                except Exception:
+                    pass
+                log(f"served instant local title '{title}' (preserved slot-0 KV cache)")
+                if stream:
+                    cid = f"chatcmpl-title-{int(time.time())}"
+                    sse = (
+                        "data: "
+                        + json.dumps(
+                            {
+                                "id": cid,
+                                "object": "chat.completion.chunk",
+                                "created": int(time.time()),
+                                "model": "qwen4-35b-a3b-tri",
+                                "choices": [
+                                    {
+                                        "index": 0,
+                                        "delta": {"role": "assistant", "content": title},
+                                        "finish_reason": None,
+                                    }
+                                ],
+                            }
+                        )
+                        + "\n\ndata: "
+                        + json.dumps(
+                            {
+                                "id": cid,
+                                "object": "chat.completion.chunk",
+                                "created": int(time.time()),
+                                "model": "qwen4-35b-a3b-tri",
+                                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                            }
+                        )
+                        + "\n\ndata: [DONE]\n\n"
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Content-Length", str(len(sse)))
+                    self.end_headers()
+                    self.wfile.write(sse)
+                    return
+                self._send_json(
+                    200,
+                    {
+                        "id": f"chatcmpl-title-{int(time.time())}",
+                        "object": "chat.completion",
+                        "created": int(time.time()),
+                        "model": "qwen4-35b-a3b-tri",
+                        "choices": [
+                            {
+                                "index": 0,
+                                "message": {"role": "assistant", "content": title},
+                                "finish_reason": "stop",
+                            }
+                        ],
+                        "usage": {"prompt_tokens": 16, "completion_tokens": 6, "total_tokens": 22},
+                    },
+                )
+                return
             body = compact_opencode_payload(body)
             hdrs["Content-Length"] = str(len(body))
             prefix_hash, _ = extract_prefix_hash(body)
@@ -434,11 +531,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
                     now = time.monotonic()
                     n_sse = chunk.count(b"data: {")
-                    if not first_token_logged and (n_sse > 0 or (not is_sse and resp_status == 200 and len(chunk) > 0)):
+                    if resp_status == 200 and not first_token_logged and (n_sse > 0 or (not is_sse and len(chunk) > 0)):
                         first_token_logged = True
                         with lock:
                             last_ttft_ms = (now - req_t0) * 1000.0
                         log(f"first token delivered in {last_ttft_ms:.0f} ms (wake={last_wake_ms:.0f} ms)")
+                    elif resp_status != 200 and not first_token_logged and len(chunk) > 0:
+                        first_token_logged = True
+                        log(f"backend HTTP {resp_status}: {chunk[:240]!r}")
                     if n_sse > 0:
                         for _ in range(n_sse):
                             tok_times.append(now)
