@@ -96,8 +96,10 @@ let
         dumpsys deviceidle whitelist "+$pkg" >/dev/null 2>&1 || true
       done
 
-      # Stop Qualcomm Wi-Fi diagnostic packet logger (burns continuous CPU/IO without affecting Wi-Fi).
+      # Stop Qualcomm diagnostic loggers & subsystem crash dumper (burns continuous CPU/IO without affecting Wi-Fi/modem/NPU).
       stop vendor.cnss_diag 2>/dev/null || true
+      stop vendor.ipacm-diag 2>/dev/null || true
+      stop vendor.ss_ramdump 2>/dev/null || true
 
       # Tune VM/ZRAM for 16 GB RAM: reduce kswapd0 thrashing and ZRAM multi-page read-ahead latency.
       echo 60 > /proc/sys/vm/swappiness 2>/dev/null || true
