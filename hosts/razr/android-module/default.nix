@@ -96,6 +96,14 @@ let
         dumpsys deviceidle whitelist "+$pkg" >/dev/null 2>&1 || true
       done
 
+      # Stop Qualcomm Wi-Fi diagnostic packet logger (burns continuous CPU/IO without affecting Wi-Fi).
+      stop vendor.cnss_diag 2>/dev/null || true
+
+      # Tune VM/ZRAM for 16 GB RAM: reduce kswapd0 thrashing and ZRAM multi-page read-ahead latency.
+      echo 60 > /proc/sys/vm/swappiness 2>/dev/null || true
+      echo 75 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
+      echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
+
       # Apply safe, reversible debloat list (carrier bloat, telemetry, demo, live wallpapers).
       if [ -f /data/adb/modules/razr-omarchnix/debloat.txt ]; then
         while IFS= read -r pkg; do

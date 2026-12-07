@@ -53,7 +53,7 @@ in
       BONSAI_BACKEND_VERSION = "tri-v2-npu";
       BONSAI_BRIDGE_SOCK = "/var/lib/sidesystem/bridge.sock";
       BONSAI_MODE = "npu";
-      BONSAI_IDLE_TIMEOUT = "180";
+      BONSAI_IDLE_TIMEOUT = "90";
       BONSAI_WAKE_TIMEOUT = "150";
       BONSAI_MAX_BATT_C = "46.0";
       BONSAI_PROMPT_CACHE_DIR = "/home/thomas/bonsai-shootout/prompt-cache-qwen4-v2";

@@ -47,3 +47,14 @@ com.motorola.livewallpaper3.prebuilt.delightful_pufferfish
 com.motorola.livewallpaper3.prebuilt.drifting_turtle
 com.motorola.livewallpaper3.prebuilt.green_light_cli
 com.motorola.livewallpaper3.prebuilt.pure_blush_cli
+
+# Background telemetry, search & OEM bloat (~1 GB RAM reclaimed; Monolith + SideSystem replace these)
+com.google.android.googlequicksearchbox
+com.motorola.timeweatherwidget
+com.motorola.personalize
+com.motorola.batterycare
+com.motorola.account
+com.qti.qcc
+com.qualcomm.qti.workloadclassifier
+com.motorola.dciservice
+com.motorola.android.nativedropboxagent
