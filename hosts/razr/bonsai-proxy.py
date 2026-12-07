@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Wake-on-request, idle-unload, thermal-guard & UFS 4.0 prefix-state cache proxy
-for Ternary Bonsai 2.5 27B on Motorola Razr 60 Ultra (Hexagon V79 NPU)."""
+for Qwen4-35B-A3B + Engram 20B Tri-Engine v2 on Motorola Razr 60 Ultra (Hexagon V79 + Adreno + Oryon)."""
 
 import hashlib
 import http.client
@@ -17,19 +17,20 @@ BACKEND_PORT = int(os.environ.get("BONSAI_BACKEND_PORT", "8092"))
 BRIDGE_SOCK = os.environ.get("BONSAI_BRIDGE_SOCK", "/var/lib/sidesystem/bridge.sock")
 MODE = os.environ.get("BONSAI_MODE", "npu")
 IDLE_TIMEOUT = int(os.environ.get("BONSAI_IDLE_TIMEOUT", "180"))
-WAKE_TIMEOUT = int(os.environ.get("BONSAI_WAKE_TIMEOUT", "60"))
+WAKE_TIMEOUT = int(os.environ.get("BONSAI_WAKE_TIMEOUT", "150"))
 BURST_MAX_BATT_C = float(os.environ.get("BONSAI_BURST_MAX_BATT_C", "40.0"))
 BURST_MAX_SOC_C = float(os.environ.get("BONSAI_BURST_MAX_SOC_C", "68.0"))
 MAX_BATT_TEMP_C = float(os.environ.get("BONSAI_MAX_BATT_C", "45.0"))
 MAX_SOC_TEMP_C = float(os.environ.get("BONSAI_MAX_SOC_C", "85.0"))
 CACHE_DIR = os.environ.get(
     "BONSAI_PROMPT_CACHE_DIR",
-    os.path.expanduser("~/bonsai-shootout/prompt-cache"),
+    os.path.expanduser("~/bonsai-shootout/prompt-cache-qwen4"),
 )
 MIN_CACHE_PREFIX_BYTES = int(os.environ.get("BONSAI_MIN_CACHE_BYTES", "1024"))
 
 lock = threading.RLock()
 slot_lock = threading.Lock()
+backend_req_lock = threading.Lock()
 last_activity = time.monotonic()
 active_reqs = 0
 state = "idle"
@@ -38,8 +39,10 @@ thermal_tier = "eco"
 slot_loaded_hash: str | None = None
 live_tok_s: float = 0.0
 last_tok_s: float = 0.0
+last_ttft_ms: float = 0.0
+last_wake_ms: float = 0.0
 tokens_generated: int = 0
-BACKEND_VERSION = os.environ.get("BONSAI_BACKEND_VERSION", "npu-v8")
+BACKEND_VERSION = os.environ.get("BONSAI_BACKEND_VERSION", "tri-v2-npu")
 
 
 def log(msg: str) -> None:
@@ -120,7 +123,7 @@ def stop_backend(new_state: str) -> None:
 
 
 def ensure_awake() -> tuple[bool, str]:
-    global last_activity, state, slot_loaded_hash
+    global last_activity, state, slot_loaded_hash, last_wake_ms
     batt = read_batt_c()
     if batt >= MAX_BATT_TEMP_C:
         with lock:
@@ -130,9 +133,11 @@ def ensure_awake() -> tuple[bool, str]:
         last_activity = time.monotonic()
         if backend_healthy():
             state = "ready"
+            last_wake_ms = 0.0
             return True, "ok"
         state = "starting"
         slot_loaded_hash = None
+        t_wake0 = time.monotonic()
         res = bridge_cmd(f"BONSAI_START {MODE}")
         if not res.startswith("OK"):
             state = "error"
@@ -143,6 +148,8 @@ def ensure_awake() -> tuple[bool, str]:
             with lock:
                 state = "ready"
                 last_activity = time.monotonic()
+                last_wake_ms = (time.monotonic() - t_wake0) * 1000.0
+            log(f"backend woke up in {last_wake_ms:.0f} ms")
             return True, "ok"
         time.sleep(0.5)
     with lock:
@@ -190,11 +197,53 @@ def compact_opencode_payload(body: bytes) -> bytes:
         if kept:
             payload["tools"] = kept
             changed = True
+    for mk in ("max_tokens", "max_completion_tokens"):
+        mv = payload.get(mk)
+        if isinstance(mv, int) and mv > 2048:
+            payload[mk] = 2048
+            changed = True
+    if "chat_template_kwargs" not in payload and not payload.get("reasoning_effort"):
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
+        changed = True
     if not changed:
         return body
     new_body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     log(f"compacted OpenCode payload: {len(body)} -> {len(new_body)} bytes")
     return new_body
+
+
+def is_ephemeral_title_request(body: bytes) -> bool:
+    """Detect OpenCode's background session-title / summary helper (no tools, small payload)
+    so it returns in <5 ms without prefilling 500 tokens or evicting slot 0's agent KV prefix cache."""
+    try:
+        payload = json.loads(body)
+    except Exception:
+        return False
+    if payload.get("tools"):
+        return False
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return False
+    joined = " ".join(
+        json.dumps(m.get("content", "")) for m in messages if isinstance(m, dict)
+    ).lower()
+    return ("title" in joined or "summary" in joined or "topic" in joined) and len(body) < 6000
+
+
+def synthesize_title_from_messages(body: bytes) -> str:
+    try:
+        payload = json.loads(body)
+        for m in reversed(payload.get("messages") or []):
+            if isinstance(m, dict) and m.get("role") == "user":
+                txt = str(m.get("content", "")).strip()
+                # Strip XML/instruction wrappers if OpenCode embeds user text at the end
+                lines = [ln.strip() for ln in txt.splitlines() if ln.strip() and not ln.strip().startswith("<")]
+                cand = (lines[-1] if lines else txt)[:48].strip()
+                if cand:
+                    return cand
+    except Exception:
+        pass
+    return "Local NPU Session"
 
 
 def extract_prefix_hash(body: bytes) -> tuple[str | None, int]:
@@ -303,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _proxy(self, method: str):
-        global active_reqs, last_activity, phase, live_tok_s, last_tok_s, tokens_generated
+        global active_reqs, last_activity, phase, live_tok_s, last_tok_s, last_ttft_ms, tokens_generated, slot_loaded_hash
         if self.path == "/health":
             self._send_json(
                 200,
@@ -312,35 +361,39 @@ class Handler(BaseHTTPRequestHandler):
                     "state": state,
                     "phase": phase,
                     "backend": BACKEND_VERSION,
+                    "model": "qwen4-35b-a3b-tri",
                     "thermal_tier": thermal_tier,
                     "mode": MODE,
                     "batt_c": read_batt_c(),
                     "soc_c": read_soc_c(),
                     "tok_s": round(live_tok_s, 2),
                     "last_tok_s": round(last_tok_s, 2),
+                    "last_ttft_ms": round(last_ttft_ms, 1),
+                    "last_wake_ms": round(last_wake_ms, 1),
                     "tokens_generated": tokens_generated,
                     "slot_loaded_hash": slot_loaded_hash,
                 },
             )
             return
-        if self.path == "/v1/models" and method == "GET" and not backend_healthy():
+        if self.path == "/v1/models" and method == "GET":
             self._send_json(
                 200,
                 {
                     "object": "list",
                     "data": [
                         {
+                            "id": "qwen4-35b-a3b-tri",
+                            "object": "model",
+                            "owned_by": "bonsai-local",
+                        },
+                        {
                             "id": "ternary-bonsai-2.5-27b",
                             "object": "model",
                             "owned_by": "bonsai-local",
-                        }
+                        },
                     ],
                 },
             )
-            return
-        ok, msg = ensure_awake()
-        if not ok:
-            self._send_json(503, {"error": {"message": msg, "type": "bonsai_unavailable"}})
             return
         length = int(self.headers.get("Content-Length", "0") or "0")
         body = self.rfile.read(length) if length > 0 else b""
@@ -352,93 +405,179 @@ class Handler(BaseHTTPRequestHandler):
 
         prefix_hash = None
         if method == "POST" and self.path.startswith("/v1/chat/completions") and body:
+            if is_ephemeral_title_request(body):
+                title = synthesize_title_from_messages(body)
+                stream = False
+                try:
+                    stream = bool(json.loads(body).get("stream"))
+                except Exception:
+                    pass
+                log(f"served instant local title '{title}' (preserved slot-0 KV cache)")
+                if stream:
+                    cid = f"chatcmpl-title-{int(time.time())}"
+                    sse = (
+                        "data: "
+                        + json.dumps(
+                            {
+                                "id": cid,
+                                "object": "chat.completion.chunk",
+                                "created": int(time.time()),
+                                "model": "qwen4-35b-a3b-tri",
+                                "choices": [
+                                    {
+                                        "index": 0,
+                                        "delta": {"role": "assistant", "content": title},
+                                        "finish_reason": None,
+                                    }
+                                ],
+                            }
+                        )
+                        + "\n\ndata: "
+                        + json.dumps(
+                            {
+                                "id": cid,
+                                "object": "chat.completion.chunk",
+                                "created": int(time.time()),
+                                "model": "qwen4-35b-a3b-tri",
+                                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                            }
+                        )
+                        + "\n\ndata: [DONE]\n\n"
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Content-Length", str(len(sse)))
+                    self.end_headers()
+                    self.wfile.write(sse)
+                    return
+                self._send_json(
+                    200,
+                    {
+                        "id": f"chatcmpl-title-{int(time.time())}",
+                        "object": "chat.completion",
+                        "created": int(time.time()),
+                        "model": "qwen4-35b-a3b-tri",
+                        "choices": [
+                            {
+                                "index": 0,
+                                "message": {"role": "assistant", "content": title},
+                                "finish_reason": "stop",
+                            }
+                        ],
+                        "usage": {"prompt_tokens": 16, "completion_tokens": 6, "total_tokens": 22},
+                    },
+                )
+                return
             body = compact_opencode_payload(body)
             hdrs["Content-Length"] = str(len(body))
             prefix_hash, _ = extract_prefix_hash(body)
-            if prefix_hash:
-                maybe_restore_prefix(prefix_hash)
 
-        with lock:
-            active_reqs += 1
-            last_activity = time.monotonic()
-            phase = "prefill"
-            live_tok_s = 0.0
-            tokens_generated = 0
-            regulate_thermal(True)
-        last_therm = time.monotonic()
-        tok_times: list[float] = []
-        tok_count = 0
-        resp_status = 0
-        try:
-            conn = http.client.HTTPConnection("127.0.0.1", BACKEND_PORT, timeout=600)
-            conn.request(method, self.path, body=body, headers=hdrs)
-            resp = conn.getresponse()
-            resp_status = resp.status
-            self.send_response(resp.status)
-            is_chunked = False
-            is_sse = False
-            for k, v in resp.getheaders():
-                kl = k.lower()
-                if kl in ("connection", "keep-alive"):
-                    continue
-                if kl == "transfer-encoding" and "chunked" in v.lower():
-                    is_chunked = True
-                if kl == "content-type" and "text/event-stream" in v.lower():
-                    is_sse = True
-                self.send_header(k, v)
-            self.send_header("X-Accel-Buffering", "no")
-            self.send_header("Connection", "close")
-            self.end_headers()
-            while True:
-                chunk = resp.readline() if is_sse else resp.read(4096)
-                if not chunk:
-                    break
-                if is_chunked:
-                    self.wfile.write(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")
+        # Serialize wake + slot-0 prefix restore + inference against the single-slot (`-np 1`) NPU backend
+        # so OpenCode's concurrent title-generation request never double-wakes or races on slot 0.
+        with backend_req_lock:
+            ok, msg = ensure_awake()
+            if not ok:
+                self._send_json(503, {"error": {"message": msg, "type": "bonsai_unavailable"}})
+                return
+            if method == "POST" and self.path.startswith("/v1/chat/completions"):
+                if prefix_hash:
+                    maybe_restore_prefix(prefix_hash)
                 else:
-                    self.wfile.write(chunk)
-                self.wfile.flush()
-                now = time.monotonic()
-                n_sse = chunk.count(b"data: {")
-                if n_sse > 0:
-                    for _ in range(n_sse):
-                        tok_times.append(now)
-                    tok_count += n_sse
-                    # Rolling 2.5s window (min 0.5s span to avoid burst spikes)
-                    cutoff = now - 2.5
-                    while tok_times and tok_times[0] < cutoff:
-                        tok_times.pop(0)
-                    span = max(now - tok_times[0], 0.5) if len(tok_times) > 1 else 0.5
-                    rate = len(tok_times) / span
-                    with lock:
-                        phase = "decoding"
-                        tokens_generated = tok_count
-                        live_tok_s = rate
-                        last_tok_s = rate
-                with lock:
-                    last_activity = now
-                    if now - last_therm >= 1.0:
-                        regulate_thermal(True)
-                        last_therm = now
-            if is_chunked:
-                self.wfile.write(b"0\r\n\r\n")
-                self.wfile.flush()
-            conn.close()
-        except Exception as e:
-            try:
-                self._send_json(502, {"error": {"message": str(e)}})
-            except Exception:
-                pass
-        finally:
+                    # Non-cached short request (e.g. title prompt) will overwrite slot 0's KV prefix
+                    with slot_lock:
+                        slot_loaded_hash = None
+
             with lock:
-                active_reqs = max(0, active_reqs - 1)
+                active_reqs += 1
                 last_activity = time.monotonic()
-                if active_reqs == 0:
-                    phase = "idle"
-                    live_tok_s = 0.0
-                    regulate_thermal(False)
-        if prefix_hash and resp_status == 200:
-            maybe_save_prefix(prefix_hash)
+                phase = "prefill"
+                live_tok_s = 0.0
+                tokens_generated = 0
+                regulate_thermal(True)
+            req_t0 = time.monotonic()
+            first_token_logged = False
+            last_therm = req_t0
+            tok_times: list[float] = []
+            tok_count = 0
+            resp_status = 0
+            try:
+                conn = http.client.HTTPConnection("127.0.0.1", BACKEND_PORT, timeout=600)
+                conn.request(method, self.path, body=body, headers=hdrs)
+                resp = conn.getresponse()
+                resp_status = resp.status
+                self.send_response(resp.status)
+                is_chunked = False
+                is_sse = False
+                for k, v in resp.getheaders():
+                    kl = k.lower()
+                    if kl in ("connection", "keep-alive"):
+                        continue
+                    if kl == "transfer-encoding" and "chunked" in v.lower():
+                        is_chunked = True
+                    if kl == "content-type" and "text/event-stream" in v.lower():
+                        is_sse = True
+                    self.send_header(k, v)
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                while True:
+                    chunk = resp.readline() if is_sse else resp.read(4096)
+                    if not chunk:
+                        break
+                    if is_chunked:
+                        self.wfile.write(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")
+                    else:
+                        self.wfile.write(chunk)
+                    self.wfile.flush()
+                    now = time.monotonic()
+                    n_sse = chunk.count(b"data: {")
+                    if resp_status == 200 and not first_token_logged and (n_sse > 0 or (not is_sse and len(chunk) > 0)):
+                        first_token_logged = True
+                        with lock:
+                            last_ttft_ms = (now - req_t0) * 1000.0
+                        log(f"first token delivered in {last_ttft_ms:.0f} ms (wake={last_wake_ms:.0f} ms)")
+                    elif resp_status != 200 and not first_token_logged and len(chunk) > 0:
+                        first_token_logged = True
+                        log(f"backend HTTP {resp_status}: {chunk[:240]!r}")
+                    if n_sse > 0:
+                        for _ in range(n_sse):
+                            tok_times.append(now)
+                        tok_count += n_sse
+                        # Rolling 2.5s window (min 0.5s span to avoid burst spikes)
+                        cutoff = now - 2.5
+                        while tok_times and tok_times[0] < cutoff:
+                            tok_times.pop(0)
+                        span = max(now - tok_times[0], 0.5) if len(tok_times) > 1 else 0.5
+                        rate = len(tok_times) / span
+                        with lock:
+                            phase = "decoding"
+                            tokens_generated = tok_count
+                            live_tok_s = rate
+                            last_tok_s = rate
+                    with lock:
+                        last_activity = now
+                        if now - last_therm >= 1.0:
+                            regulate_thermal(True)
+                            last_therm = now
+                if is_chunked:
+                    self.wfile.write(b"0\r\n\r\n")
+                    self.wfile.flush()
+                conn.close()
+            except Exception as e:
+                try:
+                    self._send_json(502, {"error": {"message": str(e)}})
+                except Exception:
+                    pass
+            finally:
+                with lock:
+                    active_reqs = max(0, active_reqs - 1)
+                    last_activity = time.monotonic()
+                    if active_reqs == 0:
+                        phase = "idle"
+                        live_tok_s = 0.0
+                        regulate_thermal(False)
+            if prefix_hash and resp_status == 200:
+                maybe_save_prefix(prefix_hash)
 
     def do_GET(self):
         self._proxy("GET")

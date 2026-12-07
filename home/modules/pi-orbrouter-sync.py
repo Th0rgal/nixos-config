@@ -221,13 +221,21 @@ if bonsai_present:
         },
         "models": [
             {
+                "id": "qwen4-35b-a3b-tri",
+                "name": "Qwen4 35B A3B Tri-Engine (Local NPU)",
+                "reasoning": False,
+                "input": ["text"],
+                "contextWindow": 8192,
+                "maxTokens": 2048,
+            },
+            {
                 "id": "ternary-bonsai-2.5-27b",
                 "name": "Bonsai 2.5 27B (Local NPU)",
                 "reasoning": False,
                 "input": ["text"],
                 "contextWindow": 8192,
                 "maxTokens": 2048,
-            }
+            },
         ],
     }
 
@@ -246,7 +254,9 @@ if settings_file.exists() and not settings_file.is_symlink():
 elif settings_file.is_symlink():
     settings_file.unlink()
 
-settings.setdefault("defaultProvider", "orb")
-settings.setdefault("defaultModel", "builtin/smart")
+if bonsai_present and settings.get("defaultProvider") == "bonsai-local" and settings.get("defaultModel") == "ternary-bonsai-2.5-27b":
+    settings["defaultModel"] = "qwen4-35b-a3b-tri"
+settings.setdefault("defaultProvider", "bonsai-local" if bonsai_present else "orb")
+settings.setdefault("defaultModel", "qwen4-35b-a3b-tri" if bonsai_present else "builtin/smart")
 settings["checkForUpdates"] = False
 _write_atomic_json(settings_file, settings)

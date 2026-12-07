@@ -1102,7 +1102,13 @@ apply_profile_live() {
             cpus="0-5"; mask="3f"; nice_val="5"
             cpu0_gov="walt"; cpu6_gov="walt"
             cpu0_max="1958400"; cpu6_max="1267200"
-            gpu_max_lvl="9"; gpu_min_lvl="13"; gpu_def_lvl="12"
+            # If Vulkan/NPU llama-server is loaded, let KGSL DVFS scale to 0 (1.10 GHz) on bursts
+            # while still idling at level 13 (160 MHz), preventing KGSL 2s TDR timeouts.
+            if pidof llama-server llama-server-npu >/dev/null 2>&1; then
+                gpu_max_lvl="0"; gpu_min_lvl="13"; gpu_def_lvl="10"
+            else
+                gpu_max_lvl="9"; gpu_min_lvl="13"; gpu_def_lvl="12"
+            fi
             blur_passes="1"
             ;;
         balanced)
@@ -1663,6 +1669,38 @@ orb_locald_listening() {
     ss -tln 2>/dev/null | grep -q ":${ORB_LOCALD_PORT} "
 }
 
+bonsai_proxy_listening() {
+    ss -tln 2>/dev/null | grep -q ":8090 "
+}
+
+ensure_bonsai_proxy() {
+    if bonsai_proxy_listening; then
+        return 0
+    fi
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c 'cat > /tmp/sidesystem-bonsai-proxy-start.sh && chmod 755 /tmp/sidesystem-bonsai-proxy-start.sh' <<'BPEOF'
+#!/bin/sh
+set -u
+export HOME="/home/thomas"
+export USER="thomas"
+export PATH="/home/thomas/.local/bin:/run/current-system/sw/bin:/etc/profiles/per-user/thomas/bin:/home/thomas/.nix-profile/bin:/usr/bin:/bin"
+PYBIN="$(command -v python3 2>/dev/null || ls -1 /nix/store/*-python3-3.*/bin/python3 2>/dev/null | grep -v -- "-env/" | head -n 1)"
+if [ -n "$PYBIN" ] && [ -x "$PYBIN" ] && [ -f /home/thomas/bonsai-shootout/bonsai-proxy.py ]; then
+    export BONSAI_PORT=8090
+    export BONSAI_BACKEND_PORT=8092
+    export BONSAI_BACKEND_VERSION=tri-v2-npu
+    export BONSAI_BRIDGE_SOCK=/var/lib/sidesystem/bridge.sock
+    export BONSAI_MODE=npu
+    export BONSAI_IDLE_TIMEOUT=180
+    export BONSAI_WAKE_TIMEOUT=150
+    export BONSAI_MAX_BATT_C=46.0
+    export BONSAI_PROMPT_CACHE_DIR=/home/thomas/bonsai-shootout/prompt-cache-qwen4
+    nohup "$PYBIN" /home/thomas/bonsai-shootout/bonsai-proxy.py >/home/thomas/bonsai-shootout/bonsai-proxy.log 2>&1 </dev/null &
+fi
+BPEOF
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/su - "$CONTAINER_USER" -s /bin/sh -c \
+        "/tmp/sidesystem-bonsai-proxy-start.sh" >/dev/null 2>&1 || true
+}
+
 cmd_orb_locald() {
     sub="${1:-status}"
     require_droidspaces
@@ -1674,6 +1712,7 @@ cmd_orb_locald() {
                 cmd_container_start
                 sleep 2
             fi
+            ensure_bonsai_proxy
             if ! orb_locald_listening; then
                 log "Starting headless orb-locald inside '${CONTAINER_NAME}' on 127.0.0.1:${ORB_LOCALD_PORT}..."
                 "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c 'cat > /tmp/sidesystem-orb-locald-start.sh && chmod 755 /tmp/sidesystem-orb-locald-start.sh' <<'LDEOF'

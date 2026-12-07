@@ -147,7 +147,16 @@ if discovered:
 
 existing["$schema"] = "https://opencode.ai/config.json"
 existing["update"] = "disable"
-existing["model"] = "orbrouter/builtin/smart"
+hostname = (socket.gethostname() or "").strip().lower()
+local_npu_present = hostname == "razr"
+if not local_npu_present:
+    try:
+        with socket.create_connection(("127.0.0.1", 8090), timeout=0.3):
+            local_npu_present = True
+    except OSError:
+        local_npu_present = False
+
+existing["model"] = "bonsai-local/qwen4-35b-a3b-tri" if local_npu_present else "orbrouter/builtin/smart"
 providers = existing.get("providers")
 if not isinstance(providers, dict):
     providers = {}
@@ -160,6 +169,25 @@ providers["orbrouter"] = {
     },
     "models": dict(sorted(merged_models.items())),
 }
+if local_npu_present:
+    providers["bonsai-local"] = {
+        "name": "Local Tri-Engine NPU (Hexagon V79 + Adreno + Oryon)",
+        "package": "@opencode/ai/providers/openai-compatible",
+        "settings": {
+            "baseURL": "http://127.0.0.1:8090/v1",
+            "apiKey": "local-npu",
+        },
+        "models": {
+            "qwen4-35b-a3b-tri": {
+                "name": "Qwen4 35B A3B Tri-Engine (Local NPU)",
+                "limit": {"context": 8192, "output": 2048},
+            },
+            "ternary-bonsai-2.5-27b": {
+                "name": "Ternary Bonsai 2.5 27B (Local NPU)",
+                "limit": {"context": 8192, "output": 2048},
+            },
+        },
+    }
 existing["providers"] = providers
 
 fd, tmp_path = tempfile.mkstemp(prefix="opencode.json.", dir=str(cfg_dir))
