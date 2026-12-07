@@ -251,5 +251,7 @@ if bonsai_present and settings.get("defaultProvider") == "bonsai-local" and sett
     settings["defaultModel"] = "qwen4-35b-a3b-tri"
 settings.setdefault("defaultProvider", "bonsai-local" if bonsai_present else "orb")
 settings.setdefault("defaultModel", "qwen4-35b-a3b-tri" if bonsai_present else "builtin/smart")
+if bonsai_present:
+    settings.setdefault("defaultThinkingLevel", "off")
 settings["checkForUpdates"] = False
 _write_atomic_json(settings_file, settings)
