@@ -469,6 +469,16 @@ let
         fi
       }
 
+      validate_lockfile() {
+        local lock="$1"
+        [ -f "$lock" ] || return 0
+        if ! jq empty "$lock" >/dev/null 2>&1; then
+          echo "rebuild: invalid JSON / merge conflict in $lock" >&2
+          echo "rebuild: fix it (or reset to HEAD with: git -C \"$(dirname "$lock")\" checkout HEAD -- flake.lock) and retry" >&2
+          exit 1
+        fi
+      }
+
       if [ "$do_pull" = 1 ] || [ "$do_update" = 1 ]; then
         check_stale_repos
         if [ "$do_pull" = 1 ]; then
@@ -478,10 +488,30 @@ let
             for rdir in "''${stale_repo_dirs[@]}"; do
               echo "rebuild: pulling $rdir" >&2
               git -C "$rdir" pull --rebase --autostash
+              # `git pull --rebase --autostash` can exit 0 while leaving conflict markers in
+              # `flake.lock` when a local lock bump collides with an upstream lock bump.
+              if [ -f "$rdir/flake.lock" ]; then
+                if [ -n "$(git -C "$rdir" ls-files -u -- flake.lock 2>/dev/null || true)" ] || ! jq empty "$rdir/flake.lock" >/dev/null 2>&1; then
+                  echo "rebuild: auto-resolving flake.lock autostash conflict in $rdir (keeping upstream HEAD)" >&2
+                  git -C "$rdir" checkout HEAD -- flake.lock
+                  git -C "$rdir" reset -- flake.lock >/dev/null 2>&1 || true
+                fi
+              fi
+              unmerged=$(git -C "$rdir" ls-files -u 2>/dev/null | awk '{ print $4 }' | sort -u || true)
+              if [ -n "$unmerged" ]; then
+                echo "rebuild: pull left unresolved git conflicts in $rdir:" >&2
+                printf '  %s\n' "$unmerged" >&2
+                exit 1
+              fi
             done
             stale_repo_dirs=()
             stale_repo_lines=()
           fi
+        fi
+
+        validate_lockfile "$flake/flake.lock"
+        if [ "$using_local_omarchnix" = 1 ]; then
+          validate_lockfile "$omarchnix/flake.lock"
         fi
 
         if [ "$do_update" = 1 ]; then
@@ -576,9 +606,18 @@ let
         fi
         warn_stale_inputs
       elif [ "$no_check" = 0 ]; then
+        validate_lockfile "$flake/flake.lock"
+        if [ "$using_local_omarchnix" = 1 ]; then
+          validate_lockfile "$omarchnix/flake.lock"
+        fi
         check_stale_repos
         check_stale_flakes th0rgal
         warn_stale_inputs
+      else
+        validate_lockfile "$flake/flake.lock"
+        if [ "$using_local_omarchnix" = 1 ]; then
+          validate_lockfile "$omarchnix/flake.lock"
+        fi
       fi
 
       if [ "$verb" = dry ]; then
