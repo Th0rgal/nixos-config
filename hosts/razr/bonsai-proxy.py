@@ -160,10 +160,9 @@ def ensure_awake() -> tuple[bool, str]:
 CORE_TOOLS = ("bash", "read", "write", "edit", "glob", "grep", "find", "ls", "list")
 COMPACT_SYSTEM_PROMPT = (
     "You are a local coding agent running inside a NixOS Linux container (SideSystem) "
-    "on a Motorola Razr 60 Ultra (Snapdragon 8 Elite SM8750, 8-core Oryon ARM64, "
-    "Hexagon V79 NPU, Adreno 830 GPU, 16 GB RAM; note /proc/meminfo reports kB). "
-    "Be concise and direct. Once a tool command gives you the answer, reply directly "
-    "to the user and stop calling tools; never re-run identical commands."
+    "on a Motorola Razr 60 Ultra (Snapdragon 8 Elite SM8750, 8-core Oryon ARM64 CPU, "
+    "Hexagon V79 NPU, Adreno 830 GPU, 16 GB LPDDR5X RAM). "
+    "Be concise and direct."
 )
 MAX_CONTEXT_TOKENS = int(os.environ.get("BONSAI_CTX_TOKENS", "8192"))
 # Safe character budget for prompt messages + compact tool schema so total prompt + output
@@ -323,9 +322,15 @@ def compact_opencode_payload(body: bytes, force_budget_chars: int | None = None)
     if "presence_penalty" not in payload and "repeat_penalty" not in payload:
         payload["presence_penalty"] = 0.15
         changed = True
-    if "chat_template_kwargs" not in payload and not payload.get("reasoning_effort"):
-        payload["chat_template_kwargs"] = {"enable_thinking": False}
-        changed = True
+    ctk = payload.get("chat_template_kwargs")
+    if not (isinstance(ctk, dict) and ctk.get("enable_thinking") is True):
+        if payload.pop("reasoning_effort", None) is not None:
+            changed = True
+        new_ctk = dict(ctk) if isinstance(ctk, dict) else {}
+        if new_ctk.get("enable_thinking") is not False:
+            new_ctk["enable_thinking"] = False
+            payload["chat_template_kwargs"] = new_ctk
+            changed = True
     if not changed:
         return body
     new_body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -404,7 +409,7 @@ def extract_prefix_hash(body: bytes) -> tuple[str | None, int]:
         else:
             break
     tools = payload.get("tools")
-    key_obj = {"system": sys_parts, "tools": tools}
+    key_obj = {"system": sys_parts, "tools": tools, "ctk": payload.get("chat_template_kwargs"), "v": 2}
     raw = json.dumps(key_obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
     if len(raw) < MIN_CACHE_PREFIX_BYTES:
         return None, len(raw)
