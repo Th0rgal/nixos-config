@@ -58,3 +58,47 @@ com.qti.qcc
 com.qualcomm.qti.workloadclassifier
 com.motorola.dciservice
 com.motorola.android.nativedropboxagent
+
+# Meta background updaters
+com.facebook.appmanager
+com.facebook.services
+com.facebook.system
+
+# Google AI/tracking/unused preloads (Tier 1 + Tier 2)
+com.google.android.aicore
+com.google.android.apps.bard
+com.google.android.apps.wellbeing
+com.google.android.feedback
+com.google.android.partnersetup
+com.google.android.apps.tachyon
+com.google.android.apps.subscriptions.red
+com.google.android.apps.wallpaper
+com.google.android.apps.youtube.music
+com.google.android.as
+com.fitbit.FitbitMobile
+
+# Motorola OTA, telemetry, MDM, Secure & replaced apps (Tier 1 + Tier 2)
+com.motorola.ccc.ota
+com.motorola.ccc.devicemanagement
+com.motorola.wifi.motowifimetrics
+com.motorola.paks
+com.motorola.paks.notification
+com.motorola.motosecurecore
+com.motorola.securevault
+com.motorola.securityhub
+com.motorola.securityhubext
+com.motorola.systemui.desk
+com.motorola.audiorecorder
+com.motorola.aitranslation
+com.motorola.iotservice
+com.motorola.enterprise.service
+com.motorola.enterprise.adapter.service
+com.motorola.omadm.service
+com.motorola.comcast.settings.extensions
+com.motorola.contacts.preloadcontacts
+com.motorola.partner.music
+com.motorola.smart5g
+
+# Unused Qualcomm XR/VR stubs
+com.qualcomm.qti.xrcb
+com.qualcomm.qti.xrvd.service
