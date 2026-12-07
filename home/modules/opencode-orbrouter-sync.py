@@ -180,11 +180,7 @@ if local_npu_present:
         "models": {
             "qwen4-35b-a3b-tri": {
                 "name": "Qwen4 35B A3B Tri-Engine (Local NPU)",
-                "limit": {"context": 8192, "output": 2048},
-            },
-            "ternary-bonsai-2.5-27b": {
-                "name": "Ternary Bonsai 2.5 27B (Local NPU)",
-                "limit": {"context": 8192, "output": 2048},
+                "limit": {"context": 6144, "output": 1536},
             },
         },
     }

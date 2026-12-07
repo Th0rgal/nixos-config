@@ -200,7 +200,7 @@ providers["orb"] = {
     "models": [merged[k] for k in sorted(merged.keys())],
 }
 
-# On Razr 60 Ultra (or any host running local bonsai-proxy on :8090), register Bonsai 27B NPU.
+# On Razr 60 Ultra (or any host running local bonsai-proxy on :8090), register Qwen4 35B Tri-Engine v2 NPU.
 hostname = (socket.gethostname() or "").strip().lower()
 bonsai_present = hostname == "razr"
 if not bonsai_present:
@@ -225,16 +225,9 @@ if bonsai_present:
                 "name": "Qwen4 35B A3B Tri-Engine (Local NPU)",
                 "reasoning": False,
                 "input": ["text"],
-                "contextWindow": 8192,
-                "maxTokens": 2048,
-            },
-            {
-                "id": "ternary-bonsai-2.5-27b",
-                "name": "Bonsai 2.5 27B (Local NPU)",
-                "reasoning": False,
-                "input": ["text"],
-                "contextWindow": 8192,
-                "maxTokens": 2048,
+                # Advertise 6144 to Pi so Pi auto-compacts ~2K tokens before llama-server's hard -c 8192 ceiling.
+                "contextWindow": 6144,
+                "maxTokens": 1536,
             },
         ],
     }

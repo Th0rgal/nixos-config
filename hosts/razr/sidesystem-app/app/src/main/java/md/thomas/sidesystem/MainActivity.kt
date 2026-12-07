@@ -108,7 +108,11 @@ class MainActivity : ComponentActivity() {
                             val meshDeferred = async { SideSystemCtl.fetchMeshStatus() }
                             statusDeferred.await() to meshDeferred.await()
                         }
+                        val prevRunning = status.containerRunning
                         SideSystemStatusService.sync(context, next.containerRunning)
+                        if (prevRunning != next.containerRunning) {
+                            SideSystemTileService.requestTileUpdate(context)
+                        }
                         status = next
                         meshStatus = nextMesh
                         if (!telemetryPaused) {
@@ -220,17 +224,23 @@ class MainActivity : ComponentActivity() {
                         },
                         onContainerStart = {
                             runAction("container_start", "NixOS container started") {
-                                SideSystemCtl.containerStart()
+                                SideSystemCtl.containerStart().also {
+                                    SideSystemTileService.requestTileUpdate(context)
+                                }
                             }
                         },
                         onContainerRestart = {
                             runAction("container_restart", "NixOS container restarted") {
-                                SideSystemCtl.containerRestart()
+                                SideSystemCtl.containerRestart().also {
+                                    SideSystemTileService.requestTileUpdate(context)
+                                }
                             }
                         },
                         onContainerStop = {
                             runAction("container_stop", "NixOS container stopped") {
-                                SideSystemCtl.containerStop()
+                                SideSystemCtl.containerStop().also {
+                                    SideSystemTileService.requestTileUpdate(context)
+                                }
                             }
                         },
                         onDesktopStart = {

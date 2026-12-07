@@ -88,6 +88,7 @@ class SideSystemStatusService : Service() {
                         ProcessBuilder("su", "-c", "/data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh stop; /data/local/nixos/bin/sidesystem-ctl container stop")
                             .start().waitFor()
                     }
+                    SideSystemTileService.requestTileUpdate(this@SideSystemStatusService)
                     stopSelf()
                 }
                 return START_NOT_STICKY
@@ -166,7 +167,7 @@ class SideSystemStatusService : Service() {
         )
 
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .setSmallIcon(R.drawable.ic_nixos_snowflake)
             .setContentTitle("SideSystem · NixOS")
             .setContentText(body)
             .setOngoing(true)
@@ -188,15 +189,16 @@ class SideSystemStatusService : Service() {
                 if (conn.responseCode != 200) return@runCatching "Running · NPU standby"
                 val obj = JSONObject(conn.inputStream.bufferedReader().readText())
                 val phase = obj.optString("phase", "idle").lowercase()
+                val state = obj.optString("state", "idle").lowercase()
                 val tokS = obj.optDouble("tok_s", 0.0).let { if (it.isNaN()) 0.0 else it }
                 val batt = if (obj.has("batt_c") && !obj.isNull("batt_c")) obj.optDouble("batt_c").toInt() else -1
                 val tempStr = if (batt > 0) " · ${batt}°C" else ""
-                when (phase) {
-                    "prefill", "prefilling" -> "Prefilling on NPU$tempStr"
-                    "decode", "decoding", "generating", "stream" ->
+                when {
+                    phase == "prefill" || phase == "prefilling" -> "Prefilling Qwen4 on NPU$tempStr"
+                    phase == "decode" || phase == "decoding" || phase == "generating" || phase == "stream" ->
                         if (tokS > 0.1) "Generating · %.1f tok/s%s".format(tokS, tempStr) else "Generating on NPU$tempStr"
-                    "loading", "starting" -> "Loading Bonsai 27B on NPU$tempStr"
-                    else -> "NPU ready · idle$tempStr"
+                    state == "loading" || state == "starting" -> "Loading Qwen4 35B on NPU$tempStr"
+                    else -> "Qwen4 Tri-Engine ready · idle$tempStr"
                 }
             } finally {
                 conn.disconnect()

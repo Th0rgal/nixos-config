@@ -492,10 +492,15 @@ cmd_container_start() {
     apply_profile_live "$PROFILE" || true
     [ "${CHARGE_CAP:-0}" -gt 0 ] 2>/dev/null && apply_charge_cap_live "$CHARGE_CAP" || true
     ensure_container_hw_bridge || true
+    # Pre-warm bonsai-proxy (:8090) and headless orb-locald (:19579) in the background (0 MiB model RAM)
+    # so Orb Android missions start immediately when SideSystem is enabled via the Quick Settings tile.
+    ensure_bonsai_proxy >/dev/null 2>&1 || true
+    (cmd_orb_locald start >/dev/null 2>&1 || true) &
 }
 
 cmd_container_stop() {
     require_droidspaces
+    /data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh stop >/dev/null 2>&1 || true
     if container_pid >/dev/null 2>&1; then
         log "Stopping desktop session before container shutdown..."
         cmd_desktop_stop >/dev/null 2>&1 || true
@@ -1693,7 +1698,7 @@ if [ -n "$PYBIN" ] && [ -x "$PYBIN" ] && [ -f /home/thomas/bonsai-shootout/bonsa
     export BONSAI_IDLE_TIMEOUT=180
     export BONSAI_WAKE_TIMEOUT=150
     export BONSAI_MAX_BATT_C=46.0
-    export BONSAI_PROMPT_CACHE_DIR=/home/thomas/bonsai-shootout/prompt-cache-qwen4
+    export BONSAI_PROMPT_CACHE_DIR=/home/thomas/bonsai-shootout/prompt-cache-qwen4-v2
     nohup "$PYBIN" /home/thomas/bonsai-shootout/bonsai-proxy.py >/home/thomas/bonsai-shootout/bonsai-proxy.log 2>&1 </dev/null &
 fi
 BPEOF

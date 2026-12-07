@@ -24,7 +24,7 @@ MAX_BATT_TEMP_C = float(os.environ.get("BONSAI_MAX_BATT_C", "45.0"))
 MAX_SOC_TEMP_C = float(os.environ.get("BONSAI_MAX_SOC_C", "85.0"))
 CACHE_DIR = os.environ.get(
     "BONSAI_PROMPT_CACHE_DIR",
-    os.path.expanduser("~/bonsai-shootout/prompt-cache-qwen4"),
+    os.path.expanduser("~/bonsai-shootout/prompt-cache-qwen4-v2"),
 )
 MIN_CACHE_PREFIX_BYTES = int(os.environ.get("BONSAI_MIN_CACHE_BYTES", "1024"))
 
@@ -159,14 +159,107 @@ def ensure_awake() -> tuple[bool, str]:
 
 CORE_TOOLS = ("bash", "read", "write", "edit", "glob", "grep", "find", "ls", "list")
 COMPACT_SYSTEM_PROMPT = (
-    "You are a local coding agent running on a Motorola Razr 60 Ultra "
-    "(Snapdragon 8 Elite SM8750, Hexagon V79 NPU) inside NixOS SideSystem. "
-    "Be concise and direct. Use tools when needed to inspect the system or files."
+    "You are a local coding agent running inside a NixOS Linux container (SideSystem) "
+    "on a Motorola Razr 60 Ultra (Snapdragon 8 Elite SM8750, 8-core Oryon ARM64, "
+    "Hexagon V79 NPU, Adreno 830 GPU, 16 GB RAM; note /proc/meminfo reports kB). "
+    "Be concise and direct. Once a tool command gives you the answer, reply directly "
+    "to the user and stop calling tools; never re-run identical commands."
 )
+MAX_CONTEXT_TOKENS = int(os.environ.get("BONSAI_CTX_TOKENS", "8192"))
+# Safe character budget for prompt messages + compact tool schema so total prompt + output
+# always fits comfortably inside -c 8192 (~3500-4500 prompt tokens max) with fast prefill
+# and zero llama-server HTTP 400 exceed_context_size_error.
+MAX_PROMPT_CHARS = int(os.environ.get("BONSAI_MAX_PROMPT_CHARS", "14000"))
+MAX_SINGLE_MSG_CHARS = int(os.environ.get("BONSAI_MAX_MSG_CHARS", "4000"))
 
 
-def compact_opencode_payload(body: bytes) -> bytes:
-    """Keep OpenCode requests well inside -c 8192 so GDN state never overflows."""
+def _msg_char_len(msg: object) -> int:
+    if not isinstance(msg, dict):
+        return 0
+    c = msg.get("content", "")
+    st = len(c) if isinstance(c, str) else len(json.dumps(c, separators=(",", ":")))
+    tc = msg.get("tool_calls")
+    if tc:
+        st += len(json.dumps(tc, separators=(",", ":")))
+    return st
+
+
+def _truncate_msg_content(msg: dict, max_chars: int) -> bool:
+    c = msg.get("content")
+    if isinstance(c, str) and len(c) > max_chars:
+        head = max_chars * 2 // 3
+        tail = max_chars - head
+        msg["content"] = c[:head] + "\n...[truncated for 8K NPU context]...\n" + c[-tail:]
+        return True
+    if isinstance(c, list):
+        changed = False
+        for part in c:
+            if isinstance(part, dict) and isinstance(part.get("text"), str) and len(part["text"]) > max_chars:
+                t = part["text"]
+                head = max_chars * 2 // 3
+                tail = max_chars - head
+                part["text"] = t[:head] + "\n...[truncated for 8K NPU context]...\n" + t[-tail:]
+                changed = True
+        return changed
+    return False
+
+
+def _drop_oldest_turn_unit(non_sys: list[dict], start_idx: int) -> int:
+    """Drop one coherent message unit at start_idx (if an assistant message has tool_calls,
+    also drop its contiguous tool result messages so OpenAI tool-call pairing stays valid)."""
+    if start_idx >= len(non_sys):
+        return 0
+    first = non_sys[start_idx]
+    removed = 1
+    if isinstance(first, dict) and first.get("role") == "assistant" and first.get("tool_calls"):
+        while start_idx + removed < len(non_sys):
+            nxt = non_sys[start_idx + removed]
+            if isinstance(nxt, dict) and nxt.get("role") in ("tool", "toolResult"):
+                removed += 1
+            else:
+                break
+    del non_sys[start_idx : start_idx + removed]
+    return removed
+
+
+def trim_messages_to_budget(messages: list, max_chars: int) -> tuple[list, bool]:
+    """Deterministically keep [system] + [initial user goal] + [most recent coherent tool/assistant turns]
+    under max_chars so multi-step Pi / OpenCode missions never hit 8192-token HTTP 400."""
+    changed = False
+    sys_msgs = []
+    idx = 0
+    while idx < len(messages) and isinstance(messages[idx], dict) and messages[idx].get("role") in ("system", "developer"):
+        sys_msgs.append(messages[idx])
+        idx += 1
+    non_sys = [json.loads(json.dumps(m)) for m in messages[idx:] if isinstance(m, dict)]
+
+    # 1. Cap oversized individual tool outputs / messages first (preserve latest user message more generously)
+    for i, m in enumerate(non_sys):
+        cap = MAX_SINGLE_MSG_CHARS * 2 if (i == len(non_sys) - 1 and m.get("role") == "user") else MAX_SINGLE_MSG_CHARS
+        if _truncate_msg_content(m, cap):
+            changed = True
+
+    def total_chars() -> int:
+        return sum(_msg_char_len(m) for m in sys_msgs) + sum(_msg_char_len(m) for m in non_sys)
+
+    # 2. Drop oldest middle turns while keeping the first user prompt (index 0) and at least the last 2 messages
+    pin_first_user = 1 if (non_sys and non_sys[0].get("role") == "user") else 0
+    while total_chars() > max_chars and len(non_sys) > pin_first_user + 2:
+        if _drop_oldest_turn_unit(non_sys, pin_first_user) == 0:
+            break
+        changed = True
+
+    # 3. If still over budget (e.g. huge single prompt), tighten per-message caps
+    if total_chars() > max_chars:
+        for m in non_sys:
+            if _truncate_msg_content(m, 2000):
+                changed = True
+
+    return sys_msgs + non_sys, changed
+
+
+def compact_opencode_payload(body: bytes, force_budget_chars: int | None = None) -> bytes:
+    """Keep OpenCode and Pi requests well inside -c 8192 so context never overflows."""
     try:
         payload = json.loads(body)
     except Exception:
@@ -175,16 +268,18 @@ def compact_opencode_payload(body: bytes) -> bytes:
     msgs = payload.get("messages")
     if isinstance(msgs, list):
         sys_len = sum(
-            len(str(m.get("content", "")))
+            _msg_char_len(m)
             for m in msgs
             if isinstance(m, dict) and m.get("role") in ("system", "developer")
         )
-        if sys_len > 3000:
+        # Compact oversized OpenCode / Pi system prompts (>1800 chars) to preserve 8K KV budget
+        if sys_len > 1800:
             non_sys = [m for m in msgs if not (isinstance(m, dict) and m.get("role") in ("system", "developer"))]
-            payload["messages"] = [{"role": "system", "content": COMPACT_SYSTEM_PROMPT}] + non_sys
+            msgs = [{"role": "system", "content": COMPACT_SYSTEM_PROMPT}] + non_sys
+            payload["messages"] = msgs
             changed = True
     tools = payload.get("tools")
-    if isinstance(tools, list) and len(tools) > 6:
+    if isinstance(tools, list) and len(tools) > 4:
         kept = []
         for t in tools:
             fn = t.get("function") if isinstance(t, dict) else None
@@ -197,24 +292,66 @@ def compact_opencode_payload(body: bytes) -> bytes:
         if kept:
             payload["tools"] = kept
             changed = True
+    elif isinstance(tools, list):
+        # Even when <= 4 tools (e.g. Pi's 4 core tools), trim verbose multi-KB tool descriptions
+        for t in tools:
+            fn = t.get("function") if isinstance(t, dict) else None
+            if isinstance(fn, dict) and isinstance(fn.get("description"), str) and len(fn["description"]) > 220:
+                fn["description"] = fn["description"][:220]
+                changed = True
+
+    tools_chars = len(json.dumps(payload.get("tools") or [], separators=(",", ":")))
+    budget = (force_budget_chars if force_budget_chars is not None else MAX_PROMPT_CHARS) - tools_chars
+    if isinstance(payload.get("messages"), list):
+        trimmed_msgs, msg_trimmed = trim_messages_to_budget(payload["messages"], max(4000, budget))
+        if msg_trimmed:
+            payload["messages"] = trimmed_msgs
+            changed = True
+
+    # Scale max_tokens dynamically so prompt + completion stays within 8192 tokens
+    est_prompt_tokens = (tools_chars + sum(_msg_char_len(m) for m in (payload.get("messages") or []))) // 3 + 256
+    safe_max_out = max(256, min(1536, MAX_CONTEXT_TOKENS - est_prompt_tokens))
     for mk in ("max_tokens", "max_completion_tokens"):
         mv = payload.get(mk)
-        if isinstance(mv, int) and mv > 2048:
-            payload[mk] = 2048
+        if isinstance(mv, int) and mv > safe_max_out:
+            payload[mk] = safe_max_out
             changed = True
+    if "max_tokens" not in payload and "max_completion_tokens" not in payload:
+        payload["max_tokens"] = min(1024, safe_max_out)
+        changed = True
+    # Anti-loop small repetition penalty when caller leaves frequency/presence penalty unset
+    if "presence_penalty" not in payload and "repeat_penalty" not in payload:
+        payload["presence_penalty"] = 0.15
+        changed = True
     if "chat_template_kwargs" not in payload and not payload.get("reasoning_effort"):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
         changed = True
     if not changed:
         return body
     new_body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    log(f"compacted OpenCode payload: {len(body)} -> {len(new_body)} bytes")
+    log(f"compacted payload: {len(body)} -> {len(new_body)} bytes (est_prompt_tok~{est_prompt_tokens}, max_out={safe_max_out})")
     return new_body
 
 
+def _extract_plain_text(content: object) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict) and isinstance(item.get("text"), str):
+                parts.append(item["text"])
+            elif isinstance(item, str):
+                parts.append(item)
+        return "\n".join(parts)
+    return ""
+
+
 def is_ephemeral_title_request(body: bytes) -> bool:
-    """Detect OpenCode's background session-title / summary helper (no tools, small payload)
-    so it returns in <5 ms without prefilling 500 tokens or evicting slot 0's agent KV prefix cache."""
+    """Detect OpenCode's background session-title helper (never Pi's <conversation> compaction call!)
+    so short title requests return in <5 ms without evicting slot 0's agent KV prefix cache."""
+    if len(body) >= 4500:
+        return False
     try:
         payload = json.loads(body)
     except Exception:
@@ -224,10 +361,12 @@ def is_ephemeral_title_request(body: bytes) -> bool:
     messages = payload.get("messages")
     if not isinstance(messages, list) or not messages:
         return False
-    joined = " ".join(
-        json.dumps(m.get("content", "")) for m in messages if isinstance(m, dict)
+    joined = "\n".join(
+        _extract_plain_text(m.get("content", "")) for m in messages if isinstance(m, dict)
     ).lower()
-    return ("title" in joined or "summary" in joined or "topic" in joined) and len(body) < 6000
+    if "<conversation>" in joined or "compaction" in joined or "handoff" in joined:
+        return False
+    return "title" in joined and ("50 char" in joined or "brief" in joined or "concise" in joined or "generator" in joined)
 
 
 def synthesize_title_from_messages(body: bytes) -> str:
@@ -235,9 +374,12 @@ def synthesize_title_from_messages(body: bytes) -> str:
         payload = json.loads(body)
         for m in reversed(payload.get("messages") or []):
             if isinstance(m, dict) and m.get("role") == "user":
-                txt = str(m.get("content", "")).strip()
-                # Strip XML/instruction wrappers if OpenCode embeds user text at the end
-                lines = [ln.strip() for ln in txt.splitlines() if ln.strip() and not ln.strip().startswith("<")]
+                txt = _extract_plain_text(m.get("content", "")).strip()
+                lines = [
+                    ln.strip()
+                    for ln in txt.splitlines()
+                    if ln.strip() and not ln.strip().startswith("<") and not ln.strip().startswith("[")
+                ]
                 cand = (lines[-1] if lines else txt)[:48].strip()
                 if cand:
                     return cand
@@ -345,11 +487,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send_json(self, code: int, obj: dict):
         body = json.dumps(obj).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _proxy(self, method: str):
         global active_reqs, last_activity, phase, live_tok_s, last_tok_s, last_ttft_ms, tokens_generated, slot_loaded_hash
@@ -383,11 +528,6 @@ class Handler(BaseHTTPRequestHandler):
                     "data": [
                         {
                             "id": "qwen4-35b-a3b-tri",
-                            "object": "model",
-                            "owned_by": "bonsai-local",
-                        },
-                        {
-                            "id": "ternary-bonsai-2.5-27b",
                             "object": "model",
                             "owned_by": "bonsai-local",
                         },
@@ -505,6 +645,28 @@ class Handler(BaseHTTPRequestHandler):
                 conn.request(method, self.path, body=body, headers=hdrs)
                 resp = conn.getresponse()
                 resp_status = resp.status
+                # Safety net: if backend still returns HTTP 400 exceed_context_size_error,
+                # transparently re-compact to a strict 11,500-char sliding window and retry once!
+                if resp_status == 400 and method == "POST" and self.path.startswith("/v1/chat/completions"):
+                    err_body = resp.read()
+                    conn.close()
+                    if b"exceed_context_size_error" in err_body or b"exceeds the available context" in err_body:
+                        log(f"caught 400 context overflow ({err_body[:160]!r}); re-trimming to 11500 chars and retrying")
+                        body = compact_opencode_payload(body, force_budget_chars=11500)
+                        hdrs["Content-Length"] = str(len(body))
+                        conn = http.client.HTTPConnection("127.0.0.1", BACKEND_PORT, timeout=600)
+                        conn.request(method, self.path, body=body, headers=hdrs)
+                        resp = conn.getresponse()
+                        resp_status = resp.status
+                    else:
+                        log(f"backend HTTP 400: {err_body[:240]!r}")
+                        self.send_response(400)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(err_body)))
+                        self.send_header("Connection", "close")
+                        self.end_headers()
+                        self.wfile.write(err_body)
+                        return
                 self.send_response(resp.status)
                 is_chunked = False
                 is_sse = False

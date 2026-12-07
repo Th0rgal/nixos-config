@@ -115,6 +115,22 @@ data class TelemetrySample(
     val memPct: Int
 )
 
+data class LeanMeshStatus(
+    val personalUp: Boolean = false,
+    val personalIp: String = "10.88.50.11",
+    val personalProvisioned: Boolean = false,
+    val personalPubkey: String = "",
+    val palomaUp: Boolean = false,
+    val palomaIp: String = "10.88.0.102",
+    val palomaProvisioned: Boolean = false,
+    val palomaPubkey: String = "",
+    val sparkReachable: Boolean = false,
+    val policyRulesOk: Boolean = false
+) {
+    val anyUp: Boolean get() = personalUp || palomaUp
+    val anyProvisioned: Boolean get() = personalProvisioned || palomaProvisioned
+}
+
 data class SideSystemStatus(
     val containerRunning: Boolean = false,
     val desktopRunning: Boolean = false,
@@ -135,7 +151,7 @@ data class SideSystemStatus(
     val npuReady: Boolean = false,
     val bonsaiRunning: Boolean = false,
     val bonsaiPhase: String = "idle",
-    val bonsaiBackend: String = "npu-v8",
+    val bonsaiBackend: String = "tri-v2-npu",
     val bonsaiThermalTier: String = "eco",
     val bonsaiTokS: Float = 0f,
     val bonsaiLastTokS: Float = 0f,
@@ -311,6 +327,40 @@ object SideSystemCtl {
 
     suspend fun fetchLogs(): CommandResult = runCtl("logs", timeoutSeconds = 15L)
 
+    suspend fun fetchMeshStatus(): LeanMeshStatus {
+        val result = runCtl("mesh", "status", timeoutSeconds = 10L)
+        if (!result.isSuccess) return LeanMeshStatus()
+        return parseMeshStatusJson(result.stdout)
+    }
+
+    suspend fun meshUp(): CommandResult = runCtl("mesh", "up", timeoutSeconds = 20L)
+
+    suspend fun meshDown(): CommandResult = runCtl("mesh", "down", timeoutSeconds = 15L)
+
+    suspend fun meshReconnect(): CommandResult = runCtl("mesh", "reconnect", timeoutSeconds = 20L)
+
+    private fun parseMeshStatusJson(raw: String): LeanMeshStatus {
+        return try {
+            val jsonStart = raw.indexOf('{')
+            val jsonText = if (jsonStart >= 0) raw.substring(jsonStart) else raw
+            val obj = JSONObject(jsonText)
+            LeanMeshStatus(
+                personalUp = obj.optBoolean("personal_up", false),
+                personalIp = obj.optString("personal_ip", "10.88.50.11").ifBlank { "10.88.50.11" },
+                personalProvisioned = obj.optBoolean("personal_provisioned", false),
+                personalPubkey = obj.optString("personal_pubkey", "").trim(),
+                palomaUp = obj.optBoolean("paloma_up", false),
+                palomaIp = obj.optString("paloma_ip", "10.88.0.102").ifBlank { "10.88.0.102" },
+                palomaProvisioned = obj.optBoolean("paloma_provisioned", false),
+                palomaPubkey = obj.optString("paloma_pubkey", "").trim(),
+                sparkReachable = obj.optBoolean("spark_reachable", false),
+                policyRulesOk = obj.optBoolean("policy_rules_ok", false)
+            )
+        } catch (_: Exception) {
+            LeanMeshStatus()
+        }
+    }
+
     private fun parseStatusJson(
         raw: String,
         fallbackNet: String,
@@ -459,7 +509,7 @@ object SideSystemCtl {
             base.copy(
                 bonsaiRunning = true,
                 bonsaiPhase = j.optString("phase", j.optString("state", "idle")),
-                bonsaiBackend = j.optString("backend", "npu-v8"),
+                bonsaiBackend = j.optString("backend", "tri-v2-npu"),
                 bonsaiThermalTier = j.optString("thermal_tier", "eco"),
                 bonsaiTokS = j.optDouble("tok_s", 0.0).toFloat(),
                 bonsaiLastTokS = j.optDouble("last_tok_s", 0.0).toFloat(),
