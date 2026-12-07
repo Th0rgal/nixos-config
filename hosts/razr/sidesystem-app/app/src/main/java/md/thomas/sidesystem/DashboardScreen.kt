@@ -103,6 +103,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -142,13 +143,18 @@ data class DashboardCallbacks(
     val onOpenLogs: () -> Unit,
     val onDismissLogs: () -> Unit,
     val onRefreshLogs: () -> Unit,
-    val onCopyLogs: (String) -> Unit
+    val onCopyLogs: (String) -> Unit,
+    val onMeshConnect: () -> Unit,
+    val onMeshReconnect: () -> Unit,
+    val onMeshDisconnect: () -> Unit,
+    val onCopyMeshPubkey: (String) -> Unit
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     status: SideSystemStatus,
+    meshStatus: LeanMeshStatus,
     telemetryHistory: List<TelemetrySample>,
     telemetryIntervalMs: Long,
     telemetryPaused: Boolean,
@@ -226,6 +232,7 @@ fun DashboardScreen(
                 if (isWideScreen) {
                     WideMiracastLayout(
                         status = status,
+                        meshStatus = meshStatus,
                         telemetryHistory = telemetryHistory,
                         peripherals = peripherals,
                         hasBluetoothPermission = hasBluetoothPermission,
@@ -240,6 +247,7 @@ fun DashboardScreen(
                 } else {
                     PhoneAndCoverLayout(
                         status = status,
+                        meshStatus = meshStatus,
                         telemetryHistory = telemetryHistory,
                         busyAction = busyAction,
                         isCoverScreen = isCoverScreen,
@@ -300,6 +308,7 @@ fun DashboardScreen(
 @Composable
 private fun PhoneAndCoverLayout(
     status: SideSystemStatus,
+    meshStatus: LeanMeshStatus,
     telemetryHistory: List<TelemetrySample>,
     busyAction: String?,
     isCoverScreen: Boolean,
@@ -361,7 +370,7 @@ private fun PhoneAndCoverLayout(
 
                 AnimatedVisibility(visible = status.containerRunning) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(modifier = Modifier.height(if (isCoverScreen) 10.dp else 22.dp))
+                        Spacer(modifier = Modifier.height(if (isCoverScreen) 10.dp else 18.dp))
                         TelemetryGraphCard(
                             status = status,
                             history = telemetryHistory,
@@ -370,6 +379,14 @@ private fun PhoneAndCoverLayout(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(if (isCoverScreen) 10.dp else 14.dp))
+                LeanMeshCard(
+                    meshStatus = meshStatus,
+                    busyAction = busyAction,
+                    compact = isCoverScreen,
+                    callbacks = callbacks
+                )
             }
 
             Spacer(modifier = Modifier.height(1.dp))
@@ -407,6 +424,7 @@ private fun PhoneAndCoverLayout(
 @Composable
 private fun WideMiracastLayout(
     status: SideSystemStatus,
+    meshStatus: LeanMeshStatus,
     telemetryHistory: List<TelemetrySample>,
     peripherals: List<PeripheralDevice>,
     hasBluetoothPermission: Boolean,
@@ -469,7 +487,7 @@ private fun WideMiracastLayout(
                     )
                     AnimatedVisibility(visible = status.containerRunning) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
                             TelemetryGraphCard(
                                 status = status,
                                 history = telemetryHistory,
@@ -478,6 +496,13 @@ private fun WideMiracastLayout(
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    LeanMeshCard(
+                        meshStatus = meshStatus,
+                        busyAction = busyAction,
+                        compact = false,
+                        callbacks = callbacks
+                    )
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 StandardBottomDock(
@@ -542,8 +567,25 @@ private fun MinimalTopBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(OrbSurface)
+                    .border(1.dp, OrbBorder, RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(
+                        id = if (status.containerRunning) R.drawable.ic_nixos_brand else R.drawable.ic_nixos_snowflake
+                    ),
+                    contentDescription = "NixOS",
+                    tint = if (status.containerRunning) Color.Unspecified else OrbFgSubtle,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
             Box(
                 modifier = Modifier
                     .size(7.dp)
@@ -657,17 +699,30 @@ private fun CenterHero(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.Start
     ) {
-        Text(
-            text = headline,
-            style = if (compact) {
-                MaterialTheme.typography.headlineSmall
-            } else {
-                MaterialTheme.typography.headlineMedium
-            },
-            color = OrbFgStrong,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
+        ) {
+            Icon(
+                painter = painterResource(
+                    id = if (status.containerRunning) R.drawable.ic_nixos_brand else R.drawable.ic_nixos_snowflake
+                ),
+                contentDescription = null,
+                tint = if (status.containerRunning) Color.Unspecified else OrbFgSubtle,
+                modifier = Modifier.size(if (compact) 21.dp else 25.dp)
+            )
+            Text(
+                text = headline,
+                style = if (compact) {
+                    MaterialTheme.typography.headlineSmall
+                } else {
+                    MaterialTheme.typography.headlineMedium
+                },
+                color = OrbFgStrong,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -2672,5 +2727,286 @@ private fun TelemetryExpandedOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LeanMeshCard(
+    meshStatus: LeanMeshStatus,
+    busyAction: String?,
+    compact: Boolean,
+    callbacks: DashboardCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(if (compact) 12.dp else 14.dp)
+    val headerDotColor = when {
+        meshStatus.anyUp -> OrbGreen
+        !meshStatus.personalProvisioned -> OrbAmber
+        else -> OrbFgSubtle
+    }
+    val sparkBorderColor = if (meshStatus.sparkReachable) {
+        OrbGreen.copy(alpha = 0.45f)
+    } else {
+        OrbBorder
+    }
+
+    Surface(
+        color = OrbSurface,
+        shape = shape,
+        border = BorderStroke(1.dp, OrbBorder),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = if (compact) 12.dp else 14.dp,
+                    vertical = if (compact) 10.dp else 12.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
+        ) {
+            // Header row: Lean-Mesh + dgx-spark (10.88.50.30) status pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(headerDotColor)
+                    )
+                    Text(
+                        text = "Lean-Mesh",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = OrbFgStrong,
+                        maxLines = 1
+                    )
+                }
+
+                // dgx-spark (10.88.50.30) status pill
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(OrbBg)
+                        .border(1.dp, sparkBorderColor, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(if (meshStatus.sparkReachable) OrbGreen else OrbFgSubtle)
+                    )
+                    Text(
+                        text = if (compact) "dgx-spark" else "dgx-spark (10.88.50.30)",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = if (compact) 10.sp else 11.sp
+                        ),
+                        color = if (meshStatus.sparkReachable) OrbGreen else OrbFgMuted,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            HorizontalDivider(thickness = 1.dp, color = OrbBorder)
+
+            // Mesh instances: Personal & Paloma
+            Column(verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp)) {
+                MeshInstanceRow(
+                    name = "Personal",
+                    ifaceAndIp = "wg-homemesh0 · ${meshStatus.personalIp}",
+                    isUp = meshStatus.personalUp,
+                    provisioned = meshStatus.personalProvisioned,
+                    compact = compact
+                )
+                MeshInstanceRow(
+                    name = "Paloma",
+                    ifaceAndIp = "wg-leanmesh0 · ${meshStatus.palomaIp}",
+                    isUp = meshStatus.palomaUp,
+                    provisioned = meshStatus.palomaProvisioned,
+                    compact = compact
+                )
+            }
+
+            // When unprovisioned, display wg-homemesh0 pubkey with 1-tap Copy button
+            if (!meshStatus.personalProvisioned && meshStatus.personalPubkey.isNotBlank()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(OrbBg)
+                        .border(1.dp, OrbAmber.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "wg-homemesh0 pubkey · awaiting manifest",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp
+                        ),
+                        color = OrbAmber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = meshStatus.personalPubkey,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp
+                            ),
+                            color = OrbFgStrong,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(OrbSurfaceHover)
+                                .border(1.dp, OrbBorder, RoundedCornerShape(6.dp))
+                                .clickable { callbacks.onCopyMeshPubkey(meshStatus.personalPubkey) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = "Copy pubkey",
+                                tint = OrbFgStrong,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "Copy",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.sp
+                                ),
+                                color = OrbFgStrong,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // One-tap Connect / Reconnect and Disconnect actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val isConnectBusy = busyAction == "mesh_up" || busyAction == "mesh_reconnect"
+                HairlineActionPill(
+                    label = when {
+                        busyAction == "mesh_up" -> "Connecting..."
+                        busyAction == "mesh_reconnect" -> "Reconnecting..."
+                        meshStatus.anyUp -> "Reconnect"
+                        else -> "Connect"
+                    },
+                    icon = if (meshStatus.anyUp) Icons.Rounded.RestartAlt else Icons.Rounded.PlayArrow,
+                    iconTint = if (meshStatus.anyUp) OrbBlue else OrbGreen,
+                    enabled = busyAction == null && !isConnectBusy,
+                    onClick = if (meshStatus.anyUp) callbacks.onMeshReconnect else callbacks.onMeshConnect,
+                    modifier = Modifier.weight(1f)
+                )
+                HairlineActionPill(
+                    label = if (busyAction == "mesh_down") "Stopping..." else "Disconnect",
+                    icon = Icons.Rounded.Stop,
+                    iconTint = if (meshStatus.anyUp || meshStatus.policyRulesOk) OrbRed else OrbFgMuted,
+                    enabled = busyAction == null && (meshStatus.anyUp || meshStatus.policyRulesOk),
+                    onClick = callbacks.onMeshDisconnect,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeshInstanceRow(
+    name: String,
+    ifaceAndIp: String,
+    isUp: Boolean,
+    provisioned: Boolean,
+    compact: Boolean
+) {
+    val dotColor = when {
+        isUp -> OrbGreen
+        !provisioned -> OrbAmber
+        else -> OrbFgSubtle
+    }
+    val stateLabel = when {
+        isUp -> "UP"
+        !provisioned -> "Awaiting"
+        else -> "OFF"
+    }
+    val stateColor = when {
+        isUp -> OrbGreen
+        !provisioned -> OrbAmber
+        else -> OrbFgSubtle
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = if (compact) 11.sp else 12.sp
+                ),
+                color = OrbFgStrong,
+                maxLines = 1
+            )
+            Text(
+                text = "($ifaceAndIp)",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = if (compact) 10.sp else 11.sp
+                ),
+                color = OrbFgMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stateLabel,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+                fontSize = if (compact) 10.sp else 11.sp
+            ),
+            color = stateColor,
+            maxLines = 1
+        )
     }
 }

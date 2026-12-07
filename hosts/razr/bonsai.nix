@@ -56,7 +56,7 @@ in
       BONSAI_IDLE_TIMEOUT = "180";
       BONSAI_WAKE_TIMEOUT = "150";
       BONSAI_MAX_BATT_C = "46.0";
-      BONSAI_PROMPT_CACHE_DIR = "/home/thomas/bonsai-shootout/prompt-cache-qwen4";
+      BONSAI_PROMPT_CACHE_DIR = "/home/thomas/bonsai-shootout/prompt-cache-qwen4-v2";
     };
     serviceConfig = {
       User = "thomas";

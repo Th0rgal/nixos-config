@@ -4,6 +4,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M37.12,37.12 L49.08,37.12 C50.48,37.12 51.61,38.26 51.61,39.66 L51.61,72 C51.61,73.4 50.48,74.53 49.08,74.53 L37.12,74.53 C35.73,74.53 34.59,73.4 34.59,72 L34.59,39.66 C34.59,38.26 35.73,37.12 37.12,37.12 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M58.92,33.47 L70.88,33.47 C72.27,33.47 73.41,34.6 73.41,36 L73.41,68.34 C73.41,69.74 72.27,70.88 70.88,70.88 L58.92,70.88 C57.52,70.88 56.39,69.74 56.39,68.34 L56.39,36 C56.39,34.6 57.52,33.47 58.92,33.47 Z" />
+    <!-- Monochrome Material You NixOS 6-lambda snowflake -->
+    <path android:fillColor="#FFFFFF" android:pathData="M45.81,54.45 L56.05,72.18 L51.34,72.23 L48.61,67.46 L45.86,72.20 L43.52,72.20 L42.33,70.13 L46.25,63.39 L43.46,58.55 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M49.51,47.14 L39.28,64.86 L36.89,60.81 L39.65,56.07 L34.17,56.05 L33.00,54.03 L34.19,51.96 L41.99,51.98 L44.79,47.15 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M57.70,46.68 L37.23,46.68 L39.54,42.59 L45.03,42.60 L42.31,37.85 L43.48,35.83 L45.87,35.82 L49.74,42.59 L55.33,42.60 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M62.19,53.55 L51.95,35.82 L56.66,35.77 L59.39,40.54 L62.14,35.80 L64.48,35.80 L65.67,37.87 L61.75,44.61 L64.54,49.45 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M58.49,60.86 L68.72,43.14 L71.11,47.19 L68.35,51.93 L73.83,51.95 L75.00,53.97 L73.81,56.04 L66.01,56.02 L63.21,60.85 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M50.30,61.32 L70.77,61.32 L68.46,65.41 L62.97,65.40 L65.69,70.15 L64.52,72.17 L62.13,72.18 L58.26,65.41 L52.67,65.40 Z" />
 </vector>
