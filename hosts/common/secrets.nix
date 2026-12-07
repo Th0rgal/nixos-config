@@ -44,6 +44,7 @@ in
             pkgs.age
             pkgs.yq-go
             pkgs.coreutils
+            pkgs.gnugrep
           ];
           text = builtins.readFile ../../scripts/bootstrap-secrets.sh;
         })
@@ -80,6 +81,12 @@ in
           })
           (lib.mkIf (has "oura_auth_key") {
             oura_auth_key = {
+              owner = user.username;
+              mode = "0400";
+            };
+          })
+          (lib.mkIf (has "orb_node_env") {
+            orb_node_env = {
               owner = user.username;
               mode = "0400";
             };

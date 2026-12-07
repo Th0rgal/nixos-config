@@ -487,6 +487,19 @@ let
           else
             for rdir in "''${stale_repo_dirs[@]}"; do
               echo "rebuild: pulling $rdir" >&2
+              upstream_ref=$(git -C "$rdir" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)
+              if [ -n "$upstream_ref" ]; then
+                while IFS= read -r -d "" ufile; do
+                  [ -n "$ufile" ] && [ -f "$rdir/$ufile" ] || continue
+                  up_hash=$(git -C "$rdir" rev-parse -q --verify "$upstream_ref:$ufile" 2>/dev/null || true)
+                  [ -n "$up_hash" ] || continue
+                  loc_hash=$(git -C "$rdir" hash-object -- "$ufile" 2>/dev/null || true)
+                  if [ -n "$loc_hash" ] && [ "$loc_hash" = "$up_hash" ]; then
+                    echo "rebuild: absorbing identical untracked file from upstream: $ufile" >&2
+                    rm -f -- "$rdir/$ufile"
+                  fi
+                done < <(git -C "$rdir" ls-files --others --exclude-standard -z 2>/dev/null || true)
+              fi
               git -C "$rdir" pull --rebase --autostash
               # `git pull --rebase --autostash` can exit 0 while leaving conflict markers in
               # `flake.lock` when a local lock bump collides with an upstream lock bump.

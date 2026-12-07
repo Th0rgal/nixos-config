@@ -13,9 +13,10 @@ set -euo pipefail
 
 backup_recipient="age1lx57tf0tnmcc32lptrdvk72727hg0jstvg6t5gelw296x7vh6cnskh6mnl"
 host_key=/var/lib/sops-nix/key.txt
+host_name="$(uname -n | cut -d. -f1)"
 repo="${1:-/home/${SUDO_USER:-thomas}/work/nixos/nixos-config}"
 owner="${SUDO_USER:-thomas}"
-file="$repo/secrets/m2air.yaml"
+file="$repo/secrets/${host_name}.yaml"
 
 [ "$(id -u)" = 0 ] || { echo "bootstrap-secrets: run with sudo" >&2; exit 1; }
 [ -f "$repo/flake.nix" ] || { echo "bootstrap-secrets: $repo is not the nixos-config checkout" >&2; exit 1; }
@@ -28,23 +29,25 @@ if [ ! -s "$host_key" ]; then
 fi
 host_recipient="$(age-keygen -y "$host_key")"
 
-cat > "$repo/.sops.yaml" <<EOF
+if [ ! -f "$repo/.sops.yaml" ] || ! grep -q "&${host_name} " "$repo/.sops.yaml"; then
+  cat > "$repo/.sops.yaml" <<EOF
 # Recipients for secrets/*.yaml. Written by scripts/bootstrap-secrets.sh.
 keys:
-  - &m2air $host_recipient
+  - &${host_name} $host_recipient
   - &backup $backup_recipient
 creation_rules:
-  - path_regex: secrets/m2air\.yaml$
+  - path_regex: secrets/${host_name}\.yaml$
     key_groups:
       - age:
-          - *m2air
+          - *${host_name}
           - *backup
 EOF
+fi
 
 work="$(mktemp -d /run/bootstrap-secrets.XXXXXX)"
 chmod 0700 "$work"
 trap 'rm -rf "$work"' EXIT
-plain="$work/m2air.yaml"
+plain="$work/${host_name}.yaml"
 export SOPS_AGE_KEY_FILE="$host_key"
 
 if [ -f "$file" ]; then
@@ -72,6 +75,15 @@ if has restic_password; then
 else
   V="$(head -c 32 /dev/urandom | base64 | tr -d '\n')" yq -i '.restic_password = strenv(V)' "$plain"
   echo "created restic_password"
+fi
+if has orb_node_env; then
+  echo "kept    orb_node_env"
+elif [ -s /etc/orb-node.env ]; then
+  SOURCE_FILE=/etc/orb-node.env yq -i '.orb_node_env = load_str(strenv(SOURCE_FILE))' "$plain"
+  echo "adopted orb_node_env from /etc/orb-node.env"
+else
+  V="SANDBOXED_NODE_TOKEN=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" yq -i '.orb_node_env = strenv(V)' "$plain"
+  echo "created orb_node_env"
 fi
 
 install -d -o "$owner" -m 0755 "$repo/secrets"

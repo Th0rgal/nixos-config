@@ -18,12 +18,21 @@ in
     ../modules/backup.nix
     inputs.scribe.homeManagerModules.default
     inputs.fuji-bridge.homeManagerModules.default
+    inputs.folio-photos.homeManagerModules.default
   ];
 
   programs.fuji-bridge = {
     enable = true;
     package = inputs.fuji-bridge.packages.${pkgs.stdenv.hostPlatform.system}.fuji-bridge;
     photosDir = "${config.home.homeDirectory}/Pictures/fuji";
+  };
+
+  programs.folio-photos = {
+    enable = true;
+    package = inputs.folio-photos.packages.${pkgs.stdenv.hostPlatform.system}.folio-photos;
+    hubUrl = "http://10.88.50.30:8742";
+    b2Remote = "b2:th0rgal-archives";
+    pinOriginals = false;
   };
 
   programs.scribe = {
@@ -40,7 +49,8 @@ in
     mkdir -p "$HOME/Notes"
     # Clean up legacy Folio and ad-hoc local dev desktop entries now owned by Nix packages.
     rm -f "$HOME/.local/share/folio-app" "$HOME/.local/share/applications/folio.desktop" \
-      "$HOME/.local/share/applications/fuji-bridge.desktop"
+      "$HOME/.local/share/applications/fuji-bridge.desktop" \
+      "$HOME/.local/share/applications/folio-photos.desktop"
   '';
 
   # Seed `~/Pictures/Wallpapers/*.webp` from `inputs.wallpapers` on fresh VMs/workstations,

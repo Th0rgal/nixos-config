@@ -66,6 +66,10 @@ in
 
   programs.fastfetch.enable = true;
 
+  # Automatically restart/start/stop Home Manager user services (e.g. folio-photosd)
+  # whenever their unit definition or backing /nix/store package changes on rebuild.
+  systemd.user.startServices = "sd-switch";
+
   # Keep ~/ minimal: only ~/Downloads and ~/Pictures are created; unused XDG
   # folders point at $HOME per the freedesktop spec so browsers/GTK apps do not
   # recreate ~/Music, ~/Videos, ~/Documents, ~/Desktop, ~/Templates, or ~/Public.

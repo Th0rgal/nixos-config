@@ -29,6 +29,9 @@ in
     enable = true;
     deviceKind = "laptop";
     binaryPath = "/home/thomas/.local/bin/sandboxed-node";
+    bind = "10.88.0.100:4190";
+    meshInterface = "wg-leanmesh0";
+    allowCoreFrom = "10.88.0.1";
     extraLabels = [ "manual-only" ];
   };
 
