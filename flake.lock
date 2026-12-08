@@ -301,11 +301,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1796749133,
-        "narHash": "sha256-V8AEj55Ucfg66z6jkZDzSPYc9frfyY/hjhX10/L8frE=",
+        "lastModified": 1796753036,
+        "narHash": "sha256-hjLKSSDT/9x39ZzXPn3QzepKr5M+2Q8NvAQpSw126xE=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "5d207ebcdecb93504dddaa45384299cdc75d0d20",
+        "rev": "965ca43fa400e8c834a1d5358aed70a2f454f02b",
         "type": "github"
       },
       "original": {
