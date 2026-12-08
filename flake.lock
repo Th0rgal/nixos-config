@@ -100,11 +100,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796652739,
-        "narHash": "sha256-IXdcZn74JDWsJM2cViwMCwyxqx7DQjAnM2LQWLmgfPc=",
+        "lastModified": 1796675525,
+        "narHash": "sha256-dX4D4+byQ9PH0EExwhtZ4srkxsoma0JPYuDZFhmJ5KA=",
         "owner": "Th0rgal",
         "repo": "folio-photos",
-        "rev": "9e4688b774e185588b692d009d5fc576d6d43e7a",
+        "rev": "cae596ede8989a561016dcde0e165b0a7cfd3f3c",
         "type": "github"
       },
       "original": {
@@ -301,11 +301,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1796673964,
-        "narHash": "sha256-3m6ch56XSp0mjK82jK4rH6LtFbGqRp0cPsRphgIWdJo=",
+        "lastModified": 1796722768,
+        "narHash": "sha256-3k667K0p22TnlasuXbkDhIXDygicIDiPdh46DENWYII=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "7eff58a626f378d89d816ea9c092c268ec3ea554",
+        "rev": "3325b68afc672d340f91a6db237f39b8abddc106",
         "type": "github"
       },
       "original": {
@@ -459,11 +459,11 @@
         "nixpkgs-wpe": "nixpkgs-wpe"
       },
       "locked": {
-        "lastModified": 1796673950,
-        "narHash": "sha256-5fee6aTAdP+WliH6w0ut/4+BRAdyqebKZa2cK/9l6y0=",
+        "lastModified": 1796722503,
+        "narHash": "sha256-LUqfMFOCtqlQiAWfKbiNkQNFIJf2cO6oyQkw5sbNu0w=",
         "owner": "Th0rgal",
         "repo": "orb",
-        "rev": "c58ffe7425d7af907d534cfc8f151ca399c08df4",
+        "rev": "d899ba4422f39ed32c814e4b631c2d128ab7f45a",
         "type": "github"
       },
       "original": {
