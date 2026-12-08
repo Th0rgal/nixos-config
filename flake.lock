@@ -301,11 +301,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1796753036,
-        "narHash": "sha256-hjLKSSDT/9x39ZzXPn3QzepKr5M+2Q8NvAQpSw126xE=",
+        "lastModified": 1796756402,
+        "narHash": "sha256-huK0stI2Jx09u9KpCmhA/uwAIthAF3M0X8RCLf+1YLs=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "965ca43fa400e8c834a1d5358aed70a2f454f02b",
+        "rev": "7958472231534a68f73543e499253b675024cdee",
         "type": "github"
       },
       "original": {
@@ -459,11 +459,11 @@
         "nixpkgs-wpe": "nixpkgs-wpe"
       },
       "locked": {
-        "lastModified": 1796749117,
-        "narHash": "sha256-UY/IWJNu6kjLHW6OC2oE4mhHcn7En+7QkmPufQ05wwE=",
+        "lastModified": 1796756390,
+        "narHash": "sha256-fM2goeRYbxmyb99rjzFRP/bSmUZYPlaSkNN54wDoiLA=",
         "owner": "Th0rgal",
         "repo": "orb",
-        "rev": "ab377fbb479db6f05fb0edb0b31e40a0185d1b93",
+        "rev": "3691e48b6dbbf2ad34c8f9f6ad37a64d1b706c96",
         "type": "github"
       },
       "original": {
