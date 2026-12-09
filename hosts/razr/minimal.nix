@@ -63,8 +63,7 @@ let
   };
 in
 {
-  systemd.targets.sidesystem-services.description =
-    "SideSystem on-demand services (Bonsai, Orb, hardware daemons)";
+  systemd.targets.sidesystem-services.description = "SideSystem on-demand services (Bonsai, Orb, hardware daemons)";
   systemd.user.targets.sidesystem-services.description =
     "SideSystem on-demand user services (audio bridge, cloud, timers)";
 
