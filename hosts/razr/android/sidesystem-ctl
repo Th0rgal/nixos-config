@@ -5,7 +5,8 @@
 #
 # Usage:
 #   sidesystem-ctl status [--json]
-#   sidesystem-ctl container <start|stop|restart>
+#   sidesystem-ctl container <start|stop|restart>     # low-resources boot: no desktop, no heavy services
+#   sidesystem-ctl services <start|stop|status>       # on-demand services target (Bonsai, Orb, hw daemons)
 #   sidesystem-ctl desktop <start [1080p|1440p|720p] [1|2]|stop|restart>
 #   sidesystem-ctl profile <eco|balanced|full>
 #   sidesystem-ctl autostart <on|off>
@@ -356,6 +357,7 @@ cmd_status() {
     s_state="stopped"
     d_running="false"
     ssh_running="false"
+    svc_running="false"
 
     if pid="$(container_pid)"; then
         c_running="true"
@@ -376,10 +378,18 @@ cmd_status() {
             else
                 echo "DESK=false"
             fi
-            if systemctl is-active --quiet sshd.service 2>/dev/null; then
+            # SSH is socket-activated in the low-resources boot: the listener is
+            # sshd.socket (one sshd@N.service per connection, no sshd.service).
+            if systemctl is-active --quiet sshd.socket 2>/dev/null \
+                || systemctl is-active --quiet sshd.service 2>/dev/null; then
                 echo "SSH=true"
             else
                 echo "SSH=false"
+            fi
+            if systemctl is-active --quiet sidesystem-services.target 2>/dev/null; then
+                echo "SVC=true"
+            else
+                echo "SVC=false"
             fi
         ' 2>/dev/null | tr -d '\r' || true)"
 
@@ -388,6 +398,7 @@ cmd_status() {
             case "$k" in
                 SYS)  [ -n "$v" ] && s_state="$v" ;;
                 DESK) [ "$v" = "true" ] && d_running="true" || d_running="false" ;;
+                SVC)  [ "$v" = "true" ] && svc_running="true" || svc_running="false" ;;
                 SSH)  [ "$v" = "true" ] && ssh_running="true" || ssh_running="false" ;;
             esac
         done <<EOF
@@ -405,12 +416,13 @@ EOF
         bt_hid_val="true"
     fi
 
-    printf '{"container_running":%s,"container_pid":%s,"uptime":"%s","systemd_state":"%s","desktop_running":%s,"vnc_port":%s,"display_mode":"%s","display_scale":"%s","network_type":"%s","ip_address":"%s","sshd_running":%s,"ssh_port":%s,"mem_used_mb":%s,"mem_total_mb":%s,"cpu_pct":%s,"gpu_pct":%s,"soc_temp_c":%s,"batt_temp_c":%s,"power_mw":%s,"npu_ready":%s,"lid_closed":%s,"charge_cap":%s,"sunshine_enabled":%s,"profile":"%s","autostart":%s,"gpu_mode":"%s","bt_hid_grab":%s}\n' \
+    printf '{"container_running":%s,"container_pid":%s,"uptime":"%s","systemd_state":"%s","desktop_running":%s,"services_running":%s,"vnc_port":%s,"display_mode":"%s","display_scale":"%s","network_type":"%s","ip_address":"%s","sshd_running":%s,"ssh_port":%s,"mem_used_mb":%s,"mem_total_mb":%s,"cpu_pct":%s,"gpu_pct":%s,"soc_temp_c":%s,"batt_temp_c":%s,"power_mw":%s,"npu_ready":%s,"lid_closed":%s,"charge_cap":%s,"sunshine_enabled":%s,"profile":"%s","autostart":%s,"gpu_mode":"%s","bt_hid_grab":%s}\n' \
         "$c_running" \
         "$c_pid" \
         "$(json_escape "$c_uptime")" \
         "$(json_escape "$s_state")" \
         "$d_running" \
+        "$svc_running" \
         "$VNC_PORT" \
         "$(json_escape "$DISPLAY_MODE")" \
         "$(json_escape "$DISPLAY_SCALE")" \
@@ -492,10 +504,9 @@ cmd_container_start() {
     apply_profile_live "$PROFILE" || true
     [ "${CHARGE_CAP:-0}" -gt 0 ] 2>/dev/null && apply_charge_cap_live "$CHARGE_CAP" || true
     ensure_container_hw_bridge || true
-    # Pre-warm bonsai-proxy (:8090) and headless orb-locald (:19579) in the background (0 MiB model RAM)
-    # so Orb Android missions start immediately when SideSystem is enabled via the Quick Settings tile.
-    ensure_bonsai_proxy >/dev/null 2>&1 || true
-    (cmd_orb_locald start >/dev/null 2>&1 || true) &
+    # Low-resources boot: the container comes up with only socket-activated SSH.
+    # Bonsai/orb-locald and the systemd services target are started on demand via
+    # `sidesystem-ctl services start` (or automatically by `desktop start`).
 }
 
 cmd_container_stop() {
@@ -522,6 +533,124 @@ cmd_container() {
         stop)    cmd_container_stop ;;
         restart) cmd_container_stop; sleep 1; cmd_container_start ;;
         *)       die "Usage: sidesystem-ctl container <start|stop|restart>" ;;
+    esac
+}
+
+# ---------------------------------------------------------------------------
+# services start | stop | status  (on-demand sidesystem-services.target)
+# ---------------------------------------------------------------------------
+# The container boots "low resources": no Bonsai/orb stack, no hardware
+# daemons, no cloud mounts or backup timers. Starting the services target
+# brings all of that up on demand; stopping it returns to the minimal state.
+# `systemctl --user` in the container user's lingered user manager (PID 1 starts
+# user@UID.service at boot; the user must be lingering). XDG_RUNTIME_DIR is set
+# explicitly because `su` does not necessarily get a logind session inside the
+# container, and the manager may still be coming up on a freshly started one.
+user_systemctl() { # $@ = arguments to `systemctl --user`
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/su - "$CONTAINER_USER" -s /bin/sh -c "
+        export XDG_RUNTIME_DIR=\"/run/user/\$(id -u)\"
+        i=0
+        while [ \"\$i\" -lt 25 ] && [ ! -S \"\$XDG_RUNTIME_DIR/systemd/private\" ] && [ ! -S \"\$XDG_RUNTIME_DIR/bus\" ]; do
+            sleep 0.2
+            i=\$((i + 1))
+        done
+        exec /run/current-system/sw/bin/systemctl --user $*
+    "
+}
+
+services_probe() { # $1 = shell snippet run inside the container; succeeds iff it succeeds
+    # Success is reported through stdout ("ok"): the output of `droidspaces run`
+    # is known to reach us (status relies on it), which we do not assume of its
+    # exit status. `set -e` makes a failing snippet skip the "echo ok".
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c "
+        export PATH=\"/run/current-system/sw/bin:/usr/bin:/bin\"
+        set -e
+        $1
+        echo ok
+    " 2>/dev/null | tr -d '\r' | grep -x ok >/dev/null 2>&1
+}
+
+services_target_active() {
+    container_pid >/dev/null 2>&1 || return 1
+    services_probe 'systemctl is-active --quiet sidesystem-services.target'
+}
+
+# False when the running container system predates hosts/razr/minimal.nix
+# (e.g. the ctl was updated before the system was switched).
+services_target_known() {
+    services_probe 'systemctl cat sidesystem-services.target >/dev/null 2>&1'
+}
+
+services_start() {
+    require_droidspaces
+    if ! container_pid >/dev/null 2>&1; then
+        cmd_container_start
+        sleep 2
+    fi
+    ensure_container_hw_bridge || true
+    log "Starting on-demand services (sidesystem-services.target; Bonsai, Orb, hardware daemons)..."
+    if ! services_target_known; then
+        # Older running system: all of these already run from boot.
+        log "Note: no sidesystem-services.target in the running system (not switched yet); boot services are already up."
+    elif ! services_probe '
+        # Wait briefly for PID 1 to accept jobs when the container just started.
+        i=0
+        while [ "$i" -lt 25 ]; do
+            systemctl is-system-running >/dev/null 2>&1 && break
+            sleep 0.2
+            i=$((i + 1))
+        done
+        systemctl start sidesystem-services.target
+    '; then
+        log "ERROR: Failed to start sidesystem-services.target"
+        return 1
+    fi
+    # User-manager side (audio bridge, cloud mounts, timers) + the imperative
+    # orb-locald. bonsai-proxy comes with the target on a switched system: give
+    # it a moment to bind :8090 before the imperative fallback kicks in (a no-op
+    # once something is listening).
+    user_systemctl start sidesystem-services.target >/dev/null 2>&1 || true
+    i=0
+    while [ "$i" -lt 20 ] && ! bonsai_proxy_listening; do
+        sleep 0.25
+        i=$((i + 1))
+    done
+    ensure_bonsai_proxy >/dev/null 2>&1 || true
+    (cmd_orb_locald start >/dev/null 2>&1 || true) &
+    log "On-demand services started."
+}
+
+services_stop() {
+    require_droidspaces
+    container_pid >/dev/null 2>&1 || { printf '{"running":false}\n'; return 0; }
+    cmd_orb_locald stop >/dev/null 2>&1 || true
+    if services_target_known; then
+        user_systemctl stop sidesystem-services.target >/dev/null 2>&1 || true
+        # "[b]onsai" so pkill -f does not match its own command line.
+        "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c '
+            export PATH="/run/current-system/sw/bin:/usr/bin:/bin"
+            systemctl stop sidesystem-services.target 2>/dev/null || true
+            pkill -f "[b]onsai-proxy.py" 2>/dev/null || true
+            exit 0
+        ' >/dev/null 2>&1 || true
+        log "On-demand services stopped (container back to low-resources mode)."
+    else
+        log "Note: no sidesystem-services.target in the running system (not switched yet); only the Bonsai proxy and orb-locald were stopped."
+    fi
+    printf '{"running":false}\n'
+}
+
+cmd_services() {
+    sub="${1:-status}"
+    case "$sub" in
+        start)  services_start ;;
+        stop)   services_stop ;;
+        status)
+            running="false"
+            services_target_active && running="true"
+            printf '{"running":%s}\n' "$running"
+            ;;
+        *) die "Usage: sidesystem-ctl services <start|stop|status>" ;;
     esac
 }
 
@@ -618,6 +747,14 @@ cmd_desktop_start() {
     if ! container_pid >/dev/null 2>&1; then
         cmd_container_start
         sleep 2
+    fi
+
+    # The desktop needs the hardware daemons (UPower/Fprint/FIDO2), the audio
+    # bridge and cloud mounts — make sure the on-demand services target is up
+    # (harmless no-op if it is already running). The desktop itself is
+    # imperative, so it still starts if the target fails.
+    if ! services_target_active; then
+        services_start || log "Warning: on-demand services did not start; continuing with the desktop only."
     fi
 
     log "Starting desktop (${SWAY_RES}, scale=${DISPLAY_SCALE}, gpu=${GPU_MODE}, vnc=127.0.0.1:${VNC_PORT})..."
@@ -1245,16 +1382,24 @@ cmd_sshd() {
     mode="${1:-}"
     require_droidspaces
     container_pid >/dev/null 2>&1 || die "Container '${CONTAINER_NAME}' is not running."
+    # SSH is socket-activated in the low-resources boot: there is no
+    # sshd.service, the listener unit is sshd.socket (one sshd@N.service per
+    # connection). Fall back to sshd.service when socket activation is off.
+    if services_probe 'systemctl cat sshd.socket >/dev/null 2>&1'; then
+        unit="sshd.socket"
+    else
+        unit="sshd.service"
+    fi
     case "$mode" in
         on)
-            "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/systemctl start sshd.service \
-                || die "Failed to start sshd.service"
-            log "sshd.service started."
+            "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/systemctl start "$unit" \
+                || die "Failed to start $unit"
+            log "$unit started."
             ;;
         off)
-            "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/systemctl stop sshd.service \
-                || die "Failed to stop sshd.service"
-            log "sshd.service stopped."
+            "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/systemctl stop "$unit" \
+                || die "Failed to stop $unit"
+            log "$unit stopped (no new connections until restarted)."
             ;;
         *)
             die "Usage: sidesystem-ctl sshd <on|off>"
@@ -1787,7 +1932,8 @@ Usage: sidesystem-ctl <command> [args...]
 
 Commands:
   status [--json]                            Print system & desktop status JSON
-  container <start|stop|restart>             Manage the NixOS droidspaces container
+  container <start|stop|restart>             Manage the NixOS droidspaces container (low-resources boot)
+  services <start|stop|status>               On-demand services (Bonsai, Orb, hw daemons)
   desktop <start [WxH] [scale]|stop|restart> Manage headless sway + Hyprland + wayvnc
                                              res: 720p|1080p|1440p|ultrawide|4k|WxH
                                              scale: 0.5 | 0.75 | 1 | 1.25 | 1.5 | 2
@@ -1797,7 +1943,7 @@ Commands:
   sunshine <on|off>                          Enable/disable Sunshine UDP streaming
   npu check                                  Verify Hexagon V79 NPU host & container visibility
   autostart <on|off>                         Enable/disable Magisk boot autostart
-  sshd <on|off>                              Start/stop sshd.service inside container
+  sshd <on|off>                              Start/stop SSH inside container (socket-activated)
   gpu <sw|hw>                                Persist GPU rendering mode (llvmpipe / Zink+Turnip)
   mesh <status|up|down|reconnect>            Manage Lean-Mesh WireGuard & Android netd bypass rules
   clipboard <set <base64-text>|get>          Bridge Android clipboard with Wayland
@@ -1814,6 +1960,7 @@ main() {
     case "$cmd" in
         status)     cmd_status "$@" ;;
         container)  cmd_container "$@" ;;
+        services)   cmd_services "$@" ;;
         desktop)    cmd_desktop "$@" ;;
         bt-hid)     cmd_bt_hid "$@" ;;
         profile)    cmd_profile "$@" ;;

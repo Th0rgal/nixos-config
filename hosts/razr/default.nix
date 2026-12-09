@@ -12,6 +12,7 @@
     ../common/orb-node.nix
     ./hardware.nix
     ./bonsai.nix
+    ./minimal.nix
   ];
 
   networking.hostName = "razr";
@@ -28,9 +29,17 @@
       instances = { };
     };
 
+  # Low-resources boot: the desktop stack is installed but nothing heavy
+  # starts at boot — the container comes up minimal and the desktop/services
+  # are loaded on demand (see ./minimal.nix and `sidesystem-ctl services`).
+  omarchnix.desktop.onDemand.enable = true;
+
   services.openssh = {
     enable = true;
-    startWhenNeeded = false;
+    # Socket activation: no idle sshd in the "low resources" boot mode
+    # (see ./minimal.nix), but SSH stays reachable — the listener socket is
+    # held by PID 1 and sshd is spawned per connection.
+    startWhenNeeded = true;
     ports = [ 2222 ];
     settings = {
       PasswordAuthentication = false;
