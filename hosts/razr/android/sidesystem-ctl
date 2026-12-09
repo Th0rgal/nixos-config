@@ -373,7 +373,20 @@ cmd_status() {
                 degraded|starting|initializing|maintenance) echo "SYS=degraded" ;;
                 *) echo "SYS=degraded" ;;
             esac
-            if pgrep -f "Hyprland" >/dev/null 2>&1 && (pgrep -x wayvnc >/dev/null 2>&1 || ss -tln 2>/dev/null | grep -q ":5900 "); then
+            # The desktop is up while any part of its session survives. The old
+            # test required wayvnc/:5900 as well, so it reported "off" with the
+            # compositor still running. The pattern is bracketed and the PIDs
+            # of this probe are filtered out: the command line of the probe
+            # itself carries every word it looks for.
+            desk=0
+            pgrep -f "[H]yprland" 2>/dev/null | grep -v -x -e "$$" -e "$PPID" >/dev/null 2>&1 && desk=1
+            if [ "$desk" -eq 0 ] && pgrep -x wayvnc >/dev/null 2>&1; then
+                desk=1
+            fi
+            if [ "$desk" -eq 0 ] && ss -tln 2>/dev/null | grep -q ":5900 "; then
+                desk=1
+            fi
+            if [ "$desk" -eq 1 ]; then
                 echo "DESK=true"
             else
                 echo "DESK=false"
@@ -710,19 +723,71 @@ cmd_desktop_stop() {
         log "Container is not running; nothing to stop."
         return 0
     fi
-    log "Stopping desktop processes (wayvnc, omarchy-launch-shell, quickshell, Hyprland, sway)..."
-    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/su - "$CONTAINER_USER" -c '
-        PATH="/run/current-system/sw/bin:/usr/bin:/bin"
-        for proc in wayvnc omarchy-launch-shell quickshell swaybg start-hyprland Hyprland sway; do
-            pkill -TERM -f "$proc" 2>/dev/null || true
+    log "Stopping desktop (Hyprland, Omarchy shell, wayvnc, Sunshine)..."
+    # The teardown is staged as a file and run as a script. It must not be passed
+    # with `-c`: the names it looks for would then be in its own command line,
+    # and the first `pkill -f` killed the stopping shell itself, leaving Hyprland,
+    # quickshell and Sunshine running after "desktop stop".
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c \
+        'cat > /tmp/sidesystem-desktop-stop.sh && chmod 755 /tmp/sidesystem-desktop-stop.sh' <<'EOF' >/dev/null 2>&1 || true
+#!/bin/sh
+# Stop every process of the imperative SideSystem desktop. The roots are found
+# by name and their whole descendant tree is collected BEFORE anything is
+# signalled, so shell plug-in helpers cannot escape by being reparented while
+# their parent dies. Patterns are bracketed ("[w]ayvnc") so they never match a
+# command line that merely contains this pattern list.
+set -u
+PATH="/run/current-system/sw/bin:/usr/bin:/bin"
+export PATH
+RT="/tmp/xdg-razr"
+P='[H]yprland|[w]ayvnc|[o]marchy-launch-shell|[q]uickshell|[s]waybg|[s]tart-hyprland|[s]way |[s]way$|[u]wsm|[h]ypridle|[h]yprlock|[s]unshine |[f]citx-indicator|[w]l-paste --type .* --watch|[i]notifywait -m .*omarchy/plugins|[d]bus-daemon --session --address=unix:path=/tmp/xdg-razr'
+roots="$(pgrep -u "$(id -u)" -f "$P" 2>/dev/null | tr '\n' ' ')"
+links="$(ps -eo pid=,ppid= 2>/dev/null | tr -s ' ')"
+list="$roots"
+frontier="$roots"
+while [ -n "$(echo $frontier | tr -d ' ')" ]; do
+    next=""
+    for p in $frontier; do
+        for k in $(echo "$links" | awk -v p="$p" '$2 == p {print $1}'); do
+            case " $list " in
+                *" $k "*) ;;
+                *) list="$list $k"; next="$next $k" ;;
+            esac
         done
-        sleep 1
-        for proc in wayvnc omarchy-launch-shell quickshell swaybg start-hyprland Hyprland sway; do
-            pkill -KILL -f "$proc" 2>/dev/null || true
-        done
-        rm -rf /tmp/xdg-razr/hypr /tmp/xdg-razr/wayland-* /tmp/xdg-razr/sway-ipc.* 2>/dev/null || true
-        exit 0
-    ' >/dev/null 2>&1 || true
+    done
+    frontier="$next"
+done
+n=0
+for p in $list; do
+    kill -TERM "$p" 2>/dev/null || true
+    n=$((n + 1))
+done
+# Give the well-behaved processes up to 3 s to exit on TERM (quickshell and
+# the rest are gone within half a second). Hyprland itself does not exit on
+# TERM in this container: its wrapper logs a signal 11 termination and a
+# one-thread remnant stays behind, so the KILL pass below is what ends the
+# session.
+i=0
+while [ "$i" -lt 15 ]; do
+    alive=0
+    for p in $list; do kill -0 "$p" 2>/dev/null && alive=$((alive + 1)); done
+    [ "$alive" -eq 0 ] && break
+    sleep 0.2
+    i=$((i + 1))
+done
+for p in $list; do kill -KILL "$p" 2>/dev/null || true; done
+rm -rf "$RT/hypr" "$RT"/wayland-* "$RT"/sway-ipc.* 2>/dev/null || true
+# The session bus was started by `desktop start`; drop its socket so the next
+# start does not mistake a stale one for a listening bus.
+rm -f "$RT/bus" 2>/dev/null || true
+echo "stopped=$n left=[$(pgrep -u "$(id -u)" -f "$P" 2>/dev/null | tr '\n' ' ' | tr -s ' ')]"
+EOF
+    stop_out="$("$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/su - "$CONTAINER_USER" -s /bin/sh \
+        /tmp/sidesystem-desktop-stop.sh 2>/dev/null | tr -d '\r' || true)"
+    case "$stop_out" in
+        *stopped=*) log "Desktop stopped (${stop_out##*stopped=})." ;;
+        *) log "Desktop stop requested (no report from the container)." ;;
+    esac
 }
 
 cmd_desktop_start() {
@@ -1145,7 +1210,12 @@ TIDEOF
         [ -c /dev/uinput ] || mknod -m 666 /dev/uinput c 10 223 2>/dev/null || true
         [ -c /dev/uhid ] || mknod -m 660 /dev/uhid c 10 239 2>/dev/null || true
         chmod 666 /dev/fastrpc-cdsp /dev/fastrpc-cdsp-secure /dev/uinput 2>/dev/null || true
+        # A system that ships a systemd unit for a daemon runs it on demand via
+        # sidesystem-services.target (hosts/razr/minimal.nix). The imperative
+        # copy is only the fallback for a system without the unit, so a
+        # low-resources boot starts no hardware daemon at all.
         for d in sidesystem-upowerd sidesystem-fprintd sidesystem-fido2; do
+            [ -e "/etc/systemd/system/$d.service" ] && continue
             if [ -x "/var/lib/sidesystem/$d" ] && ! pgrep -f "/var/lib/sidesystem/$d" >/dev/null 2>&1; then
                 nohup "/var/lib/sidesystem/$d" >"/var/log/$d.log" 2>&1 </dev/null &
             fi
