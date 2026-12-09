@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.DevicesOther
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mouse
@@ -123,6 +124,8 @@ data class DashboardCallbacks(
     val onDesktopStart: () -> Unit,
     val onDesktopRestart: () -> Unit,
     val onDesktopStop: () -> Unit,
+    val onServicesStart: () -> Unit,
+    val onServicesStop: () -> Unit,
     val onToggleAutostart: (Boolean) -> Unit,
     val onApplyDisplay: (String, DisplayScale) -> Unit,
     val onToggleBtHidGrab: (Boolean) -> Unit,
@@ -691,7 +694,8 @@ private fun CenterHero(
 ) {
     val headline = when {
         status.containerRunning && status.desktopRunning -> "NixOS · Hyprland"
-        status.containerRunning -> "NixOS Ready"
+        status.containerRunning && status.servicesRunning -> "NixOS · Services"
+        status.containerRunning -> "NixOS · Minimal"
         else -> "Container Stopped"
     }
 
@@ -734,7 +738,26 @@ private fun CenterHero(
             overflow = TextOverflow.Ellipsis
         )
 
-        Spacer(modifier = Modifier.height(if (compact) 18.dp else 28.dp))
+        Spacer(modifier = Modifier.height(3.dp))
+
+        Text(
+            text = when {
+                status.containerRunning && status.desktopRunning ->
+                    "Desktop running — services on"
+                status.containerRunning && status.servicesRunning ->
+                    "On-demand services on — Bonsai / Orb / hardware"
+                status.containerRunning ->
+                    "Low resources — no desktop or services running"
+                else ->
+                    "Start minimal, then add services or the desktop"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = OrbFgSubtle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(if (compact) 15.dp else 25.dp))
 
         // Crisp high-contrast primary CTA
         Button(
@@ -771,7 +794,7 @@ private fun CenterHero(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Open Desktop",
+                    text = if (status.desktopRunning) "Open Desktop" else "Start Desktop",
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -803,7 +826,7 @@ private fun CenterHero(
                 )
             } else {
                 HairlineActionPill(
-                    label = "Start",
+                    label = "Start Minimal",
                     icon = Icons.Rounded.PlayArrow,
                     iconTint = OrbGreen,
                     enabled = busyAction == null,
@@ -817,6 +840,53 @@ private fun CenterHero(
                 iconTint = OrbFgMuted,
                 enabled = busyAction == null,
                 onClick = callbacks.onBackupNow,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Desktop & on-demand services load separately from the minimal container
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HairlineActionPill(
+                label = when {
+                    busyAction == "desktop_stop" -> "Stopping..."
+                    status.desktopRunning -> "Stop Desktop"
+                    busyAction == "desktop_start" -> "Starting..."
+                    else -> "Start Desktop"
+                },
+                icon = if (status.desktopRunning) {
+                    Icons.Rounded.Stop
+                } else {
+                    Icons.Rounded.DesktopWindows
+                },
+                iconTint = if (status.desktopRunning) OrbRed else OrbFgMuted,
+                enabled = busyAction == null && status.containerRunning,
+                onClick = if (status.desktopRunning) {
+                    callbacks.onDesktopStop
+                } else {
+                    callbacks.onDesktopStart
+                },
+                modifier = Modifier.weight(1f)
+            )
+            HairlineActionPill(
+                label = when {
+                    busyAction == "services_stop" -> "Stopping..."
+                    status.servicesRunning -> "Stop Services"
+                    busyAction == "services_start" -> "Starting..."
+                    else -> "Start Services"
+                },
+                icon = Icons.Rounded.Dns,
+                iconTint = if (status.servicesRunning) OrbGreen else OrbFgMuted,
+                enabled = busyAction == null && status.containerRunning,
+                onClick = if (status.servicesRunning) {
+                    callbacks.onServicesStop
+                } else {
+                    callbacks.onServicesStart
+                },
                 modifier = Modifier.weight(1f)
             )
         }

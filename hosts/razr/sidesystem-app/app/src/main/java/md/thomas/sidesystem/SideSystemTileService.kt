@@ -30,7 +30,7 @@ class SideSystemTileService : TileService() {
                 tile.label = "SideSystem"
                 tile.state = Tile.STATE_UNAVAILABLE
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = if (current.containerRunning) "Stopping NixOS..." else "Starting NixOS..."
+                    tile.subtitle = if (current.containerRunning) "Stopping NixOS..." else "Starting minimal..."
                 }
                 tile.updateTile()
             }
@@ -38,12 +38,16 @@ class SideSystemTileService : TileService() {
             if (current.containerRunning) {
                 SideSystemCtl.containerStop()
             } else {
+                // Low-resources boot: minimal container only. The desktop and
+                // on-demand services have their own controls in the app (and the
+                // dedicated SideSystem Desktop tile).
                 SideSystemCtl.containerStart()
             }
 
             val updated = SideSystemCtl.fetchStatus(this@SideSystemTileService)
             SideSystemStatusService.sync(this@SideSystemTileService, updated.containerRunning)
             applyTileState(updated)
+            SideSystemDesktopTileService.requestTileUpdate(this@SideSystemTileService)
         }
     }
 
@@ -79,8 +83,10 @@ class SideSystemTileService : TileService() {
                     "NixOS · Hyprland"
                 status.containerRunning && status.bonsaiRunning ->
                     "NixOS · NPU ready"
+                status.containerRunning && status.servicesRunning ->
+                    "NixOS · Services"
                 status.containerRunning ->
-                    "NixOS running"
+                    "NixOS · Minimal"
                 else ->
                     "Stopped"
             }

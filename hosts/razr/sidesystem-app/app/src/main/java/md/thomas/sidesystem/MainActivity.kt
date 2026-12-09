@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
                         SideSystemStatusService.sync(context, next.containerRunning)
                         if (prevRunning != next.containerRunning) {
                             SideSystemTileService.requestTileUpdate(context)
+                            SideSystemDesktopTileService.requestTileUpdate(context)
                         }
                         status = next
                         meshStatus = nextMesh
@@ -245,7 +246,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onDesktopStart = {
                             runAction("desktop_start", "Hyprland desktop started") {
-                                SideSystemCtl.desktopStart()
+                                SideSystemCtl.desktopStart().also {
+                                    SideSystemTileService.requestTileUpdate(context)
+                                }
                             }
                         },
                         onDesktopRestart = {
@@ -255,7 +258,23 @@ class MainActivity : ComponentActivity() {
                         },
                         onDesktopStop = {
                             runAction("desktop_stop", "Hyprland desktop stopped") {
-                                SideSystemCtl.desktopStop()
+                                SideSystemCtl.desktopStop().also {
+                                    SideSystemTileService.requestTileUpdate(context)
+                                }
+                            }
+                        },
+                        onServicesStart = {
+                            runAction("services_start", "On-demand services started") {
+                                SideSystemCtl.servicesStart().also {
+                                    SideSystemTileService.requestTileUpdate(context)
+                                }
+                            }
+                        },
+                        onServicesStop = {
+                            runAction("services_stop", "On-demand services stopped") {
+                                SideSystemCtl.servicesStop().also {
+                                    SideSystemTileService.requestTileUpdate(context)
+                                }
                             }
                         },
                         onToggleAutostart = { enabled ->

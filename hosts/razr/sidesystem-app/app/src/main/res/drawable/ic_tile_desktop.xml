@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Headless Hyprland desktop: monitor outline + stand (matches ic_tile_lean_mesh stroke style) -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3.5,5.5L20.5,5.5L20.5,15.5L3.5,15.5Z"
+        android:strokeWidth="1.75"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M12,15.5L12,19M8.5,19.25L15.5,19.25"
+        android:strokeWidth="1.75"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+</vector>

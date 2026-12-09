@@ -134,6 +134,7 @@ data class LeanMeshStatus(
 data class SideSystemStatus(
     val containerRunning: Boolean = false,
     val desktopRunning: Boolean = false,
+    val servicesRunning: Boolean = false,
     val systemdState: String = "stopped",
     val uptime: String = "--",
     val autostart: Boolean = false,
@@ -291,6 +292,9 @@ object SideSystemCtl {
     suspend fun desktopStart(): CommandResult = runCtl("desktop", "start", timeoutSeconds = 45L)
     suspend fun desktopRestart(): CommandResult = runCtl("desktop", "restart", timeoutSeconds = 45L)
     suspend fun desktopStop(): CommandResult = runCtl("desktop", "stop", timeoutSeconds = 30L)
+
+    suspend fun servicesStart(): CommandResult = runCtl("services", "start", timeoutSeconds = 45L)
+    suspend fun servicesStop(): CommandResult = runCtl("services", "stop", timeoutSeconds = 30L)
 
     suspend fun setAutostart(enabled: Boolean): CommandResult =
         runCtl("autostart", if (enabled) "on" else "off")
@@ -452,6 +456,7 @@ object SideSystemCtl {
             val parsed = SideSystemStatus(
                 containerRunning = containerRunning,
                 desktopRunning = desktopRunning,
+                servicesRunning = obj.optBoolean("services_running", false),
                 systemdState = systemdState,
                 uptime = uptime,
                 autostart = autostart,
