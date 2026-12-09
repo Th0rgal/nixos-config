@@ -46,6 +46,11 @@
       url = "github:Th0rgal/folio-photos";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    monolith = {
+      url = "github:Th0rgal/monolith";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

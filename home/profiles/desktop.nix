@@ -19,7 +19,40 @@ in
     inputs.scribe.homeManagerModules.default
     inputs.fuji-bridge.homeManagerModules.default
     inputs.folio-photos.homeManagerModules.default
+    inputs.monolith.homeManagerModules.default
   ];
+
+  programs.relay = {
+    enable = true;
+    package = inputs.monolith.packages.${pkgs.stdenv.hostPlatform.system}.relay-desktop;
+    gatewayUrl = user.hindsight.apiUrl;
+    mobilePeers = [
+      "http://127.0.0.1:8766"
+      "http://10.88.50.11:8766"
+      "http://10.88.0.102:8766"
+      "http://192.168.1.185:8766"
+    ];
+  };
+
+  systemd.user.services.relay-locald = {
+    Unit = {
+      Description = "Relay Desktop multi-channel sync & Mobile SMS outbox daemon";
+      After = [ "graphical-session.target" ];
+      PartOf = [ "graphical-session.target" ];
+    };
+    Service = {
+      ExecStart = "${
+        inputs.monolith.packages.${pkgs.stdenv.hostPlatform.system}.relay-locald
+      }/bin/relay-locald --poll-sec 4";
+      Environment = [
+        "RELAY_GATEWAY_URL=${user.hindsight.apiUrl}"
+        "RELAY_MOBILE_PEERS=http://127.0.0.1:8766,http://10.88.50.11:8766,http://10.88.0.102:8766,http://192.168.1.185:8766"
+      ];
+      Restart = "on-failure";
+      RestartSec = 3;
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
 
   programs.fuji-bridge = {
     enable = true;
@@ -384,6 +417,12 @@ in
     # rounding and subtle 1px borders.
     window_rule = lib.mkAfter [
       {
+        name = "relay-vibrancy";
+        match.class = "^(relay|relay-shell|\\.relay-shell-unwrapped)$";
+        rounding = 12;
+        border_size = 1;
+      }
+      {
         name = "helium-extension-dialogs";
         match = {
           class = "^helium$";
@@ -436,6 +475,18 @@ in
         _args = [
           "HINDSIGHT_BANK_ID"
           user.hindsight.bank
+        ];
+      }
+      {
+        _args = [
+          "RELAY_GATEWAY_URL"
+          user.hindsight.apiUrl
+        ];
+      }
+      {
+        _args = [
+          "RELAY_MOBILE_PEERS"
+          "http://127.0.0.1:8766,http://10.88.50.11:8766,http://10.88.0.102:8766,http://192.168.1.185:8766"
         ];
       }
     ];
