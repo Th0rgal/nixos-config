@@ -338,12 +338,16 @@ in
   # and mount nosuid tmpfs (unix_chkpwd fails in pam_unix for systemd-user).
   # Use pam_permit for internal PID-1-spawned user@1000.service and enable linger
   # so `systemctl --user`, `uwsm-app`, and `xdg-desktop-portal` work with full parity.
+  # Absolute module paths are required: PAM only searches ${linux-pam}/lib/security
+  # for bare names, and pam_systemd.so lives in ${systemd}/lib/security (since the
+  # 27.05 nixpkgs bump, bare `pam_systemd.so` fails to dlopen and user@1000 dies
+  # with 224/PAM, taking the whole user session down).
   systemd.services.rtkit-daemon.enable = lib.mkForce false;
   security.pam.services.systemd-user.text = lib.mkForce ''
-    account required pam_permit.so
-    session required pam_limits.so
-    session required pam_env.so
-    session required pam_systemd.so
+    account required ${pkgs.linux-pam}/lib/security/pam_permit.so
+    session required ${pkgs.linux-pam}/lib/security/pam_limits.so
+    session required ${pkgs.linux-pam}/lib/security/pam_env.so
+    session required ${pkgs.systemd}/lib/security/pam_systemd.so
   '';
 
   nixpkgs.overlays = [
