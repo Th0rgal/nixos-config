@@ -237,11 +237,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796798344,
-        "narHash": "sha256-VRC6a8Z+3re4IPqnXFmVW5JRNBy2WgeCCHHx7ajcG0I=",
+        "lastModified": 1796819342,
+        "narHash": "sha256-vz4DOBUYSv68xmHyCl7CxN5d+uPvCnKZiBBMjkseyIo=",
         "owner": "Th0rgal",
         "repo": "monolith",
-        "rev": "2cd30071833cc2dd043757e887eb69399acc7597",
+        "rev": "0c5818ba8c154f23838e43fee4bd32e0b750f2e2",
         "type": "github"
       },
       "original": {
