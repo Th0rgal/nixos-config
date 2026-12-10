@@ -239,17 +239,17 @@
         "nixpkgs-wpe": "nixpkgs-wpe_3"
       },
       "locked": {
-        "lastModified": 1796827627,
-        "narHash": "sha256-OM+D9139fOisP/gphALBMq9tAbwJgymebgwFjZEAvko=",
+        "lastModified": 1796933572,
+        "narHash": "sha256-oJNgVG1WX2FKYBlMKrh3pSwSwmxdXl2Vf3VwGfVT9hs=",
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "91f00f9bb8ff4e1cae51edb3e0dd6d1c8b4229ef",
+        "rev": "1e99445f3c449df9ecc09600e47b534315dabc3e",
         "type": "github"
       },
       "original": {
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "91f00f9bb8ff4e1cae51edb3e0dd6d1c8b4229ef",
+        "rev": "1e99445f3c449df9ecc09600e47b534315dabc3e",
         "type": "github"
       }
     },
@@ -420,11 +420,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1796921878,
-        "narHash": "sha256-15BlPcHVR5kiEDMdvdf1n6Lnbe/ZCI4Il/1p7a/Tsl8=",
+        "lastModified": 1796933737,
+        "narHash": "sha256-2qMPGJWFOv9n4qGFJpI2D93OnBaFGMUIOQKwH4g6+84=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "9abca31c538030fccf2ec43b61c9b5605e47f966",
+        "rev": "7ff793bd1db91758800b1ed059534b2ff601cfdd",
         "type": "github"
       },
       "original": {
@@ -578,11 +578,11 @@
         "nixpkgs-wpe": "nixpkgs-wpe_2"
       },
       "locked": {
-        "lastModified": 1796917828,
-        "narHash": "sha256-GY8w3igV6lhWjq0CieF0tGH5Glq6kFAJ3I0BwTxO5YY=",
+        "lastModified": 1796932628,
+        "narHash": "sha256-kynZh2Fj5ckNDRFyeCOdtGTss9YlPuV5tcbvnIbI06U=",
         "owner": "Th0rgal",
         "repo": "orb",
-        "rev": "e521962c308aea0f5c9f4f4c06c3d3581d83c6ce",
+        "rev": "2dafbd866508331ccb7e1c9db5a3fcecf4b53183",
         "type": "github"
       },
       "original": {
@@ -656,11 +656,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796921783,
-        "narHash": "sha256-D0Ri0XoHsIhRhM9KgxcBL7rpkXUBMtOVMeO2FPsmaPw=",
+        "lastModified": 1796933713,
+        "narHash": "sha256-J4AoE6nOM11FEdW9iJQBwf0e5MMpm1iMDbDLGbJE33g=",
         "owner": "Th0rgal",
         "repo": "scribe",
-        "rev": "de84c779e86351d77bf9bde1862d831564284429",
+        "rev": "c5463dde9851fac1098227e8d654ffe9acc89dbb",
         "type": "github"
       },
       "original": {
