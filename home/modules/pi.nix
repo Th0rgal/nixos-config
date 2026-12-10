@@ -1,5 +1,6 @@
 # Declarative Pi coding agent CLI (`pkgs.pi-coding-agent`) and Orb Router / local Bonsai provider sync.
 {
+  inputs,
   inventory,
   pkgs,
   ...
@@ -17,6 +18,11 @@ let
 in
 {
   home.packages = [ piAgent ];
+
+  # Orb's Pi extension, from the pinned Orb source: Pi turns that Orb runs on this laptop with
+  # its own logins get the same bridge as on fleet nodes (turbo-lean MCP tools, the `lake build`
+  # guard, the read-only `--plan` mode). Pi loads `~/.pi/agent/extensions/<name>/index.ts`.
+  home.file.".pi/agent/extensions/orb/index.ts".source = "${inputs.orb}/pi/orb-extension/index.ts";
 
   # Provision the Orb Router proxy key and refresh ~/.pi/agent/models.json from the network
   # in a user service, never during `home-manager` activation: a switch stays offline-safe,
