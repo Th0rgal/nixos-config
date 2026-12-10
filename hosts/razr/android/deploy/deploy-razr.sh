@@ -1,6 +1,7 @@
 # deploy-razr: build the razr system and push it to the phone over adb.
 # Wrapped by hosts/common/thomas-user.nix, which sets DEPLOY_RAZR_SCRIPTS
-# (this directory) and DEPLOY_RAZR_CTL (hosts/razr/android/sidesystem-ctl).
+# (this directory) and DEPLOY_RAZR_CTL (fallback copy of sidesystem-ctl).
+# DEPLOY_RAZR_FLAKE overrides the checkout that is built and deployed.
 #
 #   deploy-razr               # controller + orb-locald + system closure, then switch
 #   deploy-razr --no-switch   # same, but only copy the closure (no switch)
@@ -57,10 +58,12 @@ container_running() { asu "$DS pid --name=razr >/dev/null 2>&1 && echo yes || ec
 }
 
 install_ctl() {
-  local sha
-  sha=$(sha256sum "$DEPLOY_RAZR_CTL" | cut -d' ' -f1)
-  log "installing sidesystem-ctl ${sha:0:12}..."
-  adb push "$DEPLOY_RAZR_CTL" /data/local/tmp/deploy-razr-ctl.new >/dev/null
+  # Prefer the checkout (same source as the system build); fall back to the packaged copy.
+  local src=$flake/hosts/razr/android/sidesystem-ctl sha
+  [ -f "$src" ] || src=$DEPLOY_RAZR_CTL
+  sha=$(sha256sum "$src" | cut -d' ' -f1)
+  log "installing sidesystem-ctl ${sha:0:12} from $src..."
+  adb push "$src" /data/local/tmp/deploy-razr-ctl.new >/dev/null
   run_script "$DEPLOY_RAZR_SCRIPTS/install-ctl.sh" /data/local/tmp/deploy-razr-ctl.new "$sha" >&2
 }
 
