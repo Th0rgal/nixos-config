@@ -88,8 +88,8 @@ let
         # Restart Quickstep once at boot so MonolithSecondaryHomeHook (RecentsActivity
         # FLAG_SHOW_WALLPAPER) always attaches cleanly, and watch future in-place APK updates.
         am force-stop com.motorola.launcher3 >/dev/null 2>&1 || true
-        if [ -x /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh ]; then
-          nohup /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh >/dev/null 2>&1 &
+        if [ -f /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh ]; then
+          setsid sh /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh </dev/null >/dev/null 2>&1 &
         fi
       fi
 
