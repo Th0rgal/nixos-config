@@ -215,17 +215,17 @@
         "nixpkgs-wpe": "nixpkgs-wpe"
       },
       "locked": {
-        "lastModified": 1796776247,
-        "narHash": "sha256-GaluAiO2DCtBji7TxUS9SYCRHNeW6HOutuKk74qQEvk=",
+        "lastModified": 1796906037,
+        "narHash": "sha256-p9U+a6bRT85EB7JNc4d8foeyWgYHi93vBNJe/99hC/8=",
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "a51a8b7bc635ab4f5a3a163dbc6cf30b7d50c7fa",
+        "rev": "968b8ee7057597b8c81ac91121801a3e99f241b7",
         "type": "github"
       },
       "original": {
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "a51a8b7bc635ab4f5a3a163dbc6cf30b7d50c7fa",
+        "rev": "968b8ee7057597b8c81ac91121801a3e99f241b7",
         "type": "github"
       }
     },
@@ -261,11 +261,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796904786,
-        "narHash": "sha256-NNqBb1WPrS62nlqjdblWk60dvH8S/RZ6UfrC3tjgUTg=",
+        "lastModified": 1796917730,
+        "narHash": "sha256-1OOpgwlBH4aYt/1+jDGXLnxcAOq0oImMs8HFW9HHfuI=",
         "owner": "Th0rgal",
         "repo": "monolith",
-        "rev": "10fd9f4d12a189a48cea6a4563c5fe27daa3d03b",
+        "rev": "e395eeed5da2c3011e2317c2b2baf12189c7ff34",
         "type": "github"
       },
       "original": {
@@ -420,11 +420,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1796904840,
-        "narHash": "sha256-QS5a5jsPYdgTXqxg+fSrgJgg8gR1ZXzRlckjfuShweI=",
+        "lastModified": 1796916267,
+        "narHash": "sha256-cZCtISEhfUCPTmn3Nrzp6BzOcNMip93I6BcqBp4xajM=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "62ec625868ffe9444b56802e918fac055827280a",
+        "rev": "bd2c50f5adb3ba8197fecf679241a48088aabca7",
         "type": "github"
       },
       "original": {
@@ -578,11 +578,11 @@
         "nixpkgs-wpe": "nixpkgs-wpe_2"
       },
       "locked": {
-        "lastModified": 1796903228,
-        "narHash": "sha256-Qqq7uzDp1ZZB4gldzwuVnX7z+yLOMEH2QFUU/dEGEyE=",
+        "lastModified": 1796916195,
+        "narHash": "sha256-9xa000LpjDnaOsDCMxU8Iw+B5Z7HsRR5pChbfnhKlDA=",
         "owner": "Th0rgal",
         "repo": "orb",
-        "rev": "67fe1ef1cdc5bce478e039a9c505ac120771aff5",
+        "rev": "182816b6af2bbc750821c6d41236683301ee6d35",
         "type": "github"
       },
       "original": {
