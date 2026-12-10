@@ -30,4 +30,13 @@ nix shell nixpkgs#apksigner --command apksigner sign \
 
 nix shell nixpkgs#apksigner --command apksigner verify --print-certs "$APK_OUT" | head -n 5
 adb install -r --no-incremental "$APK_OUT"
+
+# When updating Monolith in-place, restart Quickstep (com.motorola.launcher3) so
+# Vector/LSPosed re-attaches MonolithSecondaryHomeHook (RecentsActivity wallpaper).
+case "$(basename "$APK_IN")" in
+    *monolith*|*Monolith*|*launcher*)
+        adb shell "su -c '/data/adb/lspd/cli modules enable de.mm20.launcher2.debug >/dev/null 2>&1 || true'; am force-stop com.motorola.launcher3 || true"
+        ;;
+esac
+
 echo "In-place update complete (no uninstall, cover-screen & Magisk UID preserved)."

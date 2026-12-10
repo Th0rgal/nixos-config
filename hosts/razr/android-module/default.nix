@@ -79,6 +79,17 @@ let
         pm grant de.mm20.launcher2.debug android.permission.WRITE_SECURE_SETTINGS 2>/dev/null || true
         if [ -x /data/adb/lspd/cli ]; then
           /data/adb/lspd/cli modules enable de.mm20.launcher2.debug >/dev/null 2>&1 || true
+          /data/adb/lspd/cli scope add de.mm20.launcher2.debug \
+            com.motorola.launcher3/0 \
+            com.android.systemui/0 \
+            com.motorola.clockface/0 \
+            system/0 >/dev/null 2>&1 || true
+        fi
+        # Restart Quickstep once at boot so MonolithSecondaryHomeHook (RecentsActivity
+        # FLAG_SHOW_WALLPAPER) always attaches cleanly, and watch future in-place APK updates.
+        am force-stop com.motorola.launcher3 >/dev/null 2>&1 || true
+        if [ -x /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh ]; then
+          nohup /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh >/dev/null 2>&1 &
         fi
       fi
 
@@ -121,6 +132,8 @@ let
       cp "${./debloat.txt}" "$mod/debloat.txt"
       cp "${./monolith-cover-watch.sh}" "$mod/monolith-cover-watch.sh"
       chmod 0755 "$mod/monolith-cover-watch.sh"
+      cp "${./monolith-hook-watch.sh}" "$mod/monolith-hook-watch.sh"
+      chmod 0755 "$mod/monolith-hook-watch.sh"
 
       # Remap left AI key (scancode 217) from ASSIST to F13 (replaces standalone razr-ai-key module)
       cp "${./keylayout/gpio-keys.kl}" "$mod/system/usr/keylayout/gpio-keys.kl"
