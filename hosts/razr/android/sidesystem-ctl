@@ -12,7 +12,7 @@
 #   sidesystem-ctl autostart <on|off>
 #   sidesystem-ctl sshd <on|off>
 #   sidesystem-ctl gpu <sw|hw>
-#   sidesystem-ctl mesh <status|up|down|reconnect>
+#   sidesystem-ctl mesh <status|up|down|reconnect|roam>
 #   sidesystem-ctl clipboard <set <base64-text>|get>
 #   sidesystem-ctl backup now
 #   sidesystem-ctl orb-locald <start|stop|status>
@@ -125,6 +125,36 @@ is_mounted() {
         fi
     done < /proc/mounts
     return 1
+}
+
+# /data is a *shared* mount on Android (peer group with /data/user/0, /data_mirror…),
+# so every bind under /data/local/nixos inherits that propagation. Without making
+# our mounts private, each container start/stop or `mesh up` re-propagated the
+# previous copies and the count doubled per cycle (84k mounts → load 80+).
+# Toybox `mount` has no --make-private; Magisk's busybox does.
+make_private() {
+    flag="--make-private"
+    [ "${2:-}" = "recursive" ] && flag="--make-rprivate"
+    mount "$flag" "$1" 2>/dev/null && return 0
+    for bb in /data/adb/magisk/busybox /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox; do
+        [ -x "$bb" ] && "$bb" mount "$flag" "$1" 2>/dev/null && return 0
+    done
+    log "WARNING: could not make $1 private (no busybox mount); mounts may propagate."
+    return 1
+}
+
+# Unmount every mount at or below MNT_DIR/ROOTFS_DIR, deepest first, until none is
+# left (also clears copies leaked by older versions). Only call with the container stopped.
+clear_sidesystem_mounts() {
+    i=0
+    while [ "$i" -lt 100000 ]; do
+        d="$(awk -v a="$MNT_DIR" -v b="$ROOTFS_DIR" '
+            $5 == a || $5 == b || index($5, a "/") == 1 || index($5, b "/") == 1 { print length($5), $5 }
+        ' /proc/self/mountinfo | sort -rn | head -n 1 | cut -d" " -f2-)"
+        [ -n "$d" ] || return 0
+        umount -l "$d" 2>/dev/null || { log "WARNING: cannot unmount $d"; return 1; }
+        i=$((i + 1))
+    done
 }
 
 container_pid() {
@@ -471,8 +501,11 @@ ensure_rootfs_mounted() {
     if is_mounted "$MNT_DIR"; then
         mount -o remount,bind,rw,exec,dev,suid "$MNT_DIR" 2>/dev/null || true
     else
+        # Start from a clean slate (also clears leftovers of older versions).
+        clear_sidesystem_mounts || true
         log "Bind-mounting ${ROOTFS_DIR} -> ${MNT_DIR} (rw,exec,dev,suid)"
         mount --bind "$ROOTFS_DIR" "$MNT_DIR" || die "Failed to bind-mount ${ROOTFS_DIR}"
+        make_private "$MNT_DIR" || true
         mount -o remount,bind,rw,exec,dev,suid "$MNT_DIR" || die "Failed to remount ${MNT_DIR} rw,exec,dev,suid"
     fi
     mkdir -p "${MNT_DIR}/mnt/android"
@@ -536,9 +569,8 @@ cmd_container_stop() {
         log "Container '${CONTAINER_NAME}' is not running."
     fi
 
-    if is_mounted "$MNT_DIR"; then
-        umount -R "$MNT_DIR" 2>/dev/null || umount -l "$MNT_DIR" 2>/dev/null || true
-    fi
+    # Toybox umount has no -R: unmount everything below, deepest first.
+    container_pid >/dev/null 2>&1 || clear_sidesystem_mounts || true
 }
 
 cmd_container() {
@@ -1821,47 +1853,89 @@ cmd_mesh_status() {
         "$policy_rules_ok"
 }
 
+# Run "<svc>-sync <mode>" for each given unit name (e.g. lean-mesh-personal) from
+# the active system generation, through android-sync.sh (tolerates the nftables
+# failure on this kernel). Container running: inside it. Stopped: in a private
+# mount namespace chroot whose mounts can NOT propagate back to Android.
+mesh_run_sync() {
+    mode="$1"; shift
+    if container_pid >/dev/null 2>&1; then
+        "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c '
+            PATH="/run/current-system/sw/bin:/usr/bin:/bin"
+            mode="$1"; shift
+            for svc in "$@"; do
+                bin="$(systemctl show -p ExecStart --value "$svc.service" 2>/dev/null | sed -n "s/.*path=\([^ ;]*\).*/\1/p" | head -n 1)"
+                [ -x "$bin" ] || continue
+                if [ -x /etc/lean-mesh-personal/android-sync.sh ]; then
+                    /etc/lean-mesh-personal/android-sync.sh "$bin" "$mode" || true
+                else
+                    "$bin" "$mode" || true
+                fi
+            done
+        ' _ "$mode" "$@" >/dev/null 2>&1 || true
+    elif [ -d "$ROOTFS_DIR/nix/store" ]; then
+        mkdir -p "$ROOTFS_DIR/var/lib/sidesystem-mesh-run"
+        unshare -m sh -c '
+            rootfs="$1"; mode="$2"; shift 2
+            # /data is shared on Android: go rprivate first or every bind below leaks
+            # into the host namespace (and multiplies on each run).
+            ok=""
+            for m in mount /data/adb/magisk/busybox /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox; do
+                case "$m" in mount) ;; *) [ -x "$m" ] || continue; m="$m mount" ;; esac
+                $m --make-rprivate / 2>/dev/null && { ok=1; break; }
+            done
+            [ -n "$ok" ] || { echo "mesh: cannot make mount namespace private; refusing to mount" >&2; exit 1; }
+            mount --bind /dev "$rootfs/dev"
+            mount --bind /proc "$rootfs/proc"
+            # Persistent /run so roam state (roam-status.json) survives between runs.
+            mount --bind "$rootfs/var/lib/sidesystem-mesh-run" "$rootfs/run"
+            B=/nix/var/nix/profiles/system/sw/bin
+            export PATH="$B:/usr/bin:/bin"
+            for svc in "$@"; do
+                # Sync binary of the ACTIVE generation (the store can hold several).
+                rel="$(chroot "$rootfs" $B/sh -c "$B/cat /nix/var/nix/profiles/system/etc/systemd/system/$svc.service" 2>/dev/null \
+                    | sed -n "s#^ExecStart=\(/nix/store/[^ ]*-$svc-sync/bin/$svc-sync\).*#\1#p" | head -n 1)"
+                [ -n "$rel" ] && [ -x "$rootfs$rel" ] || continue
+                if [ -x "$rootfs/etc/lean-mesh-personal/android-sync.sh" ]; then
+                    chroot "$rootfs" /etc/lean-mesh-personal/android-sync.sh "$rel" "$mode" || true
+                else
+                    chroot "$rootfs" "$rel" "$mode" || true
+                fi
+            done
+        ' _ "$ROOTFS_DIR" "$mode" "$@" >/dev/null 2>&1 || true
+    fi
+}
+
+MESH_ROAM_PIDFILE="${BASE_DIR}/mesh-roam.pid"
+MESH_ROAM_INTERVAL="${MESH_ROAM_INTERVAL:-300}"
+
+mesh_roam_running() {
+    [ -r "$MESH_ROAM_PIDFILE" ] || return 1
+    p="$(cat "$MESH_ROAM_PIDFILE" 2>/dev/null)"
+    [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+}
+
+# Background loop replacing lean-mesh-personal-roam.timer: picks LAN / relay / P2P
+# endpoints for the personal peers (without it they have no endpoint and never
+# handshake). Exits by itself once wg-homemesh0 is gone (mesh down).
+cmd_mesh_roam_loop() {
+    echo $$ > "$MESH_ROAM_PIDFILE"
+    while ip link show dev wg-homemesh0 >/dev/null 2>&1; do
+        mesh_run_sync roam lean-mesh-personal
+        sleep "$MESH_ROAM_INTERVAL"
+    done
+    rm -f "$MESH_ROAM_PIDFILE"
+}
+
 cmd_mesh_up() {
     # The mesh is owned by Android (Lean-Mesh tile): the WireGuard links live in the
     # Android network namespace, which the container shares. The container's
     # lean-mesh-* systemd units are not started at boot (hosts/razr/minimal.nix):
-    # their nftables step fails on this kernel. Both paths below run the same sync
-    # binaries through android-sync.sh, which tolerates that nftables failure.
-    if container_pid >/dev/null 2>&1; then
-        "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c '
-            PATH="/run/current-system/sw/bin:/usr/bin:/bin"
-            for svc in lean-mesh-personal lean-mesh-paloma; do
-                bin="$(systemctl show -p ExecStart --value "$svc.service" 2>/dev/null | sed -n "s/.*path=\([^ ;]*\).*/\1/p" | head -n 1)"
-                [ -x "$bin" ] || continue
-                if [ -x /etc/lean-mesh-personal/android-sync.sh ]; then
-                    /etc/lean-mesh-personal/android-sync.sh "$bin" apply || true
-                else
-                    "$bin" apply || true
-                fi
-            done
-        ' >/dev/null 2>&1 || true
-    elif [ -d "$ROOTFS_DIR/nix/store" ]; then
-        # Container is stopped: apply WireGuard meshes directly into the Android host
-        # network namespace using a private mount-ns chroot (auto-unmounts on exit).
-        unshare -m sh -c '
-            rootfs="$1"
-            mount --bind /dev "$rootfs/dev"
-            mount --bind /proc "$rootfs/proc"
-            mount -t tmpfs tmpfs "$rootfs/run"
-            export PATH="/nix/var/nix/profiles/system/sw/bin:/usr/bin:/bin"
-            for svc in lean-mesh-personal lean-mesh-paloma; do
-                # Take the sync binary of the ACTIVE system generation (the store can
-                # hold several, and picking one by store-hash order is arbitrary).
-                rel="$(chroot "$rootfs" /nix/var/nix/profiles/system/sw/bin/sh -c "/nix/var/nix/profiles/system/sw/bin/cat /nix/var/nix/profiles/system/etc/systemd/system/$svc.service" 2>/dev/null \
-                    | sed -n "s#^ExecStart=\(/nix/store/[^ ]*-$svc-sync/bin/$svc-sync\).*#\1#p" | head -n 1)"
-                [ -n "$rel" ] && [ -x "$rootfs$rel" ] || continue
-                if [ -x "$rootfs/etc/lean-mesh-personal/android-sync.sh" ]; then
-                    chroot "$rootfs" /etc/lean-mesh-personal/android-sync.sh "$rel" apply || true
-                else
-                    chroot "$rootfs" "$rel" apply || true
-                fi
-            done
-        ' _ "$ROOTFS_DIR" >/dev/null 2>&1 || true
+    # their nftables step fails on this kernel.
+    mesh_run_sync apply lean-mesh-personal lean-mesh-paloma
+    mesh_run_sync roam lean-mesh-personal
+    if ! mesh_roam_running && ip link show dev wg-homemesh0 >/dev/null 2>&1; then
+        setsid "$0" mesh roam-loop </dev/null >/dev/null 2>&1 &
     fi
 
     # Install Android netd bypass policy rules so normal Android apps route mesh subnets
@@ -1877,6 +1951,10 @@ cmd_mesh_up() {
 cmd_mesh_down() {
     # The links are in the Android namespace (shared with the container): deleting
     # them here is the whole teardown, whether or not the container runs.
+    if mesh_roam_running; then
+        kill "$(cat "$MESH_ROAM_PIDFILE")" 2>/dev/null || true
+        rm -f "$MESH_ROAM_PIDFILE"
+    fi
     for dev in wg-homemesh0 wg-leanmesh0; do
         ip link set down dev "$dev" 2>/dev/null || true
         ip link del dev "$dev" 2>/dev/null || true
@@ -1894,7 +1972,9 @@ cmd_mesh() {
         status)       cmd_mesh_status ;;
         up|reconnect) cmd_mesh_up ;;
         down)         cmd_mesh_down ;;
-        *)            die "Usage: sidesystem-ctl mesh <status|up|down|reconnect>" ;;
+        roam)         mesh_run_sync roam lean-mesh-personal; cmd_mesh_status ;;
+        roam-loop)    cmd_mesh_roam_loop ;;
+        *)            die "Usage: sidesystem-ctl mesh <status|up|down|reconnect|roam>" ;;
     esac
 }
 
@@ -2051,7 +2131,7 @@ Commands:
   autostart <on|off>                         Enable/disable Magisk boot autostart
   sshd <on|off>                              Start/stop SSH inside container (socket-activated)
   gpu <sw|hw>                                Persist GPU rendering mode (llvmpipe / Zink+Turnip)
-  mesh <status|up|down|reconnect>            Manage Lean-Mesh WireGuard & Android netd bypass rules
+  mesh <status|up|down|reconnect|roam>       Manage Lean-Mesh WireGuard & Android netd bypass rules
   clipboard <set <base64-text>|get>          Bridge Android clipboard with Wayland
   backup now                                 Trigger razr-restic backup in background
   orb-locald <start|stop|status>             Manage headless Orb local daemon (no desktop needed)
