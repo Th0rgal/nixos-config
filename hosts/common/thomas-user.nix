@@ -123,7 +123,10 @@ let
         overrides=(--override-input omarchnix "path:$omarchnix" --no-write-lock-file)
         if [ -f "$scribe/flake.nix" ]; then
           echo "rebuild: using local scribe at $scribe ($(git -C "$scribe" rev-parse --short HEAD 2>/dev/null || echo '?')$(git -C "$scribe" diff --quiet 2>/dev/null || echo ', dirty'))" >&2
-          overrides+=(--override-input omarchnix/scribe "path:$scribe")
+          # git+file: tracked files only (uncommitted edits included), never gitignored build
+          # output: a `path:` input copied desktop/lean/.lake, whose non-Nix scribe-shell then
+          # skipped the build and could not run in the check phase.
+          overrides+=(--override-input omarchnix/scribe "git+file://$scribe")
         fi
         if [ "$local_orb" = 0 ] && [ "$bump_orb" = 0 ] && [ -f "$omarchnix/flake.lock" ]; then
           om_orb_rev=$(jq -r '.nodes.orb.locked.rev // empty' "$omarchnix/flake.lock" 2>/dev/null || true)
@@ -152,7 +155,8 @@ let
         if [ ''${#overrides[@]} -eq 0 ]; then
           overrides+=(--no-write-lock-file)
         fi
-        overrides+=(--override-input omarchnix/orb "path:$orb")
+        # git+file: tracked files only, never node_modules/.lake/build output (see scribe above).
+        overrides+=(--override-input omarchnix/orb "git+file://$orb")
       fi
 
       stale_names=()
