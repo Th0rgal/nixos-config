@@ -299,7 +299,11 @@ in
     # Non-loginable password hash (`*`) satisfies PAM account checks for SSH pubkey
     # logins without setting a plaintext password (`!` causes pam_unix to reject).
     hashedPassword = "*";
-    linger = true;
+    # Lingering is reset to off at every boot, so a low-resources boot runs no
+    # user processes. `sidesystem-ctl services start` turns it on at runtime
+    # (starting the user manager: PipeWire, D-Bus, gvfs, ...) and
+    # `services stop` turns it off again. See hosts/razr/minimal.nix.
+    linger = false;
     extraGroups = [
       "wheel"
       "video"
@@ -336,8 +340,9 @@ in
 
   # Android containers block CAP_SYS_NICE (rtkit-daemon fails with start-limit-hit)
   # and mount nosuid tmpfs (unix_chkpwd fails in pam_unix for systemd-user).
-  # Use pam_permit for internal PID-1-spawned user@1000.service and enable linger
-  # so `systemctl --user`, `uwsm-app`, and `xdg-desktop-portal` work with full parity.
+  # Use pam_permit for internal PID-1-spawned user@1000.service (started on demand
+  # via runtime lingering, see linger above) so `systemctl --user`, `uwsm-app`, and
+  # `xdg-desktop-portal` work with full parity.
   # Absolute module paths are required: PAM only searches ${linux-pam}/lib/security
   # for bare names, and pam_systemd.so lives in ${systemd}/lib/security (since the
   # 27.05 nixpkgs bump, bare `pam_systemd.so` fails to dlopen and user@1000 dies

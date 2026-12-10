@@ -11,6 +11,11 @@
 #                                     # bridge, cloud mounts, user timers
 #   sidesystem-ctl desktop start      # starts the services target first, then
 #                                     # Hyprland/sway + wayvnc as before
+#   sidesystem-ctl desktop stop       # stops the desktop AND the services
+#
+# The user's systemd manager (user@1000: PipeWire, D-Bus, gvfs) is on demand
+# too: lingering is off at boot (hardware.nix); `services start` enables it at
+# runtime and `services stop` disables it (an SSH login still gets its own).
 #
 # SSH stays reachable in minimal mode without an always-on daemon via
 # socket activation (`services.openssh.startWhenNeeded` in default.nix).

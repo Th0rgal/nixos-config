@@ -77,7 +77,10 @@ toplevel=$(nix build --no-link --print-out-paths "$flake#nixosConfigurations.raz
 log "built $toplevel"
 
 orb_core=$(nix-store -qR "$toplevel" | grep -E 'orb-core-[0-9.]+$' | head -n 1 || true)
-if [ -n "$orb_core" ] && [ -x "$orb_core/bin/orb-locald" ]; then
+if ! container_running; then
+  [ "$mode" = locald ] && { log "container is stopped; start it to push orb-locald"; exit 1; }
+  log "container stopped; skipping the orb-locald push"
+elif [ -n "$orb_core" ] && [ -x "$orb_core/bin/orb-locald" ]; then
   log "pushing orb-locald..."
   adb push "$orb_core/bin/orb-locald" /data/local/tmp/orb-locald >/dev/null
   asu "$CTL orb-locald stop; cat /data/local/tmp/orb-locald | $DS --name=razr run /bin/sh -c \"mkdir -p /home/thomas/.local/opt/orb-nightly/core/bin && cat > /home/thomas/.local/opt/orb-nightly/core/bin/orb-locald && chmod 755 /home/thomas/.local/opt/orb-nightly/core/bin/orb-locald && chown -R thomas:users /home/thomas/.local/opt\" && $CTL orb-locald start; rm -f /data/local/tmp/orb-locald" >&2

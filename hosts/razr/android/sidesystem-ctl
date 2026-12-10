@@ -527,7 +527,9 @@ cmd_container_stop() {
     /data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh stop >/dev/null 2>&1 || true
     if container_pid >/dev/null 2>&1; then
         log "Stopping desktop session before container shutdown..."
+        KEEP_SERVICES=1
         cmd_desktop_stop >/dev/null 2>&1 || true
+        KEEP_SERVICES=0
         log "Stopping container '${CONTAINER_NAME}' via droidspaces..."
         "$DROIDSPACES_BIN" stop --name="$CONTAINER_NAME" || die "droidspaces stop failed"
     else
@@ -555,10 +557,31 @@ cmd_container() {
 # The container boots "low resources": no Bonsai/orb stack, no hardware
 # daemons, no cloud mounts or backup timers. Starting the services target
 # brings all of that up on demand; stopping it returns to the minimal state.
-# `systemctl --user` in the container user's lingered user manager (PID 1 starts
-# user@UID.service at boot; the user must be lingering). XDG_RUNTIME_DIR is set
-# explicitly because `su` does not necessarily get a logind session inside the
-# container, and the manager may still be coming up on a freshly started one.
+# The user's systemd manager (user@UID: PipeWire, D-Bus, gvfs, ...) is on
+# demand too. The system config turns lingering off at every boot
+# (hosts/razr/hardware.nix), so a minimal boot runs no user processes.
+# `services start` enables lingering at runtime, which makes logind start the
+# manager and keep it across SSH logouts while services run. `services stop`
+# disables it again: logind then stops the manager once no login session
+# (e.g. SSH) uses it.
+user_session_start() {
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c "
+        export PATH=\"/run/current-system/sw/bin:/usr/bin:/bin\"
+        loginctl enable-linger $CONTAINER_USER
+    " >/dev/null 2>&1 || log "Warning: could not start the user session of $CONTAINER_USER."
+}
+
+user_session_stop() {
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c "
+        export PATH=\"/run/current-system/sw/bin:/usr/bin:/bin\"
+        loginctl disable-linger $CONTAINER_USER
+    " >/dev/null 2>&1 || true
+}
+
+# `systemctl --user` in the container user's manager (started by
+# user_session_start). XDG_RUNTIME_DIR is set explicitly because `su` does not
+# necessarily get a logind session inside the container, and the manager may
+# still be coming up.
 user_systemctl() { # $@ = arguments to `systemctl --user`
     "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/su - "$CONTAINER_USER" -s /bin/sh -c "
         export XDG_RUNTIME_DIR=\"/run/user/\$(id -u)\"
@@ -622,6 +645,7 @@ services_start() {
     # orb-locald. bonsai-proxy comes with the target on a switched system: give
     # it a moment to bind :8090 before the imperative fallback kicks in (a no-op
     # once something is listening).
+    user_session_start
     user_systemctl start sidesystem-services.target >/dev/null 2>&1 || true
     i=0
     while [ "$i" -lt 20 ] && ! bonsai_proxy_listening; do
@@ -646,6 +670,7 @@ services_stop() {
             pkill -f "[b]onsai-proxy.py" 2>/dev/null || true
             exit 0
         ' >/dev/null 2>&1 || true
+        user_session_stop
         log "On-demand services stopped (container back to low-resources mode)."
     else
         log "Note: no sidesystem-services.target in the running system (not switched yet); only the Bonsai proxy and orb-locald were stopped."
@@ -788,6 +813,10 @@ EOF
         *stopped=*) log "Desktop stopped (${stop_out##*stopped=})." ;;
         *) log "Desktop stop requested (no report from the container)." ;;
     esac
+    # `desktop start` brought the on-demand services up; stopping the desktop
+    # returns the container to low-resources mode. Skipped (KEEP_SERVICES=1)
+    # when the container is going down anyway or the desktop is restarting.
+    [ "${KEEP_SERVICES:-0}" = 1 ] || services_stop >/dev/null
 }
 
 cmd_desktop_start() {
@@ -1140,7 +1169,7 @@ cmd_desktop() {
     case "$sub" in
         start)   cmd_desktop_start "$@" ;;
         stop)    cmd_desktop_stop ;;
-        restart) cmd_desktop_stop; sleep 1; cmd_desktop_start "$@" ;;
+        restart) KEEP_SERVICES=1; cmd_desktop_stop; KEEP_SERVICES=0; sleep 1; cmd_desktop_start "$@" ;;
         *)       die "Usage: sidesystem-ctl desktop <start [1080p|1440p|720p] [1|2]|stop|restart>" ;;
     esac
 }
