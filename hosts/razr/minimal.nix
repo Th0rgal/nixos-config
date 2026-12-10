@@ -72,7 +72,17 @@ in
   systemd.user.targets.sidesystem-services.description =
     "SideSystem on-demand user services (audio bridge, cloud, timers)";
 
-  systemd.services = lib.genAttrs onDemandServices retarget;
+  systemd.services = lib.genAttrs onDemandServices retarget // {
+    # Lean-Mesh is owned by Android: the WireGuard links live in the Android network
+    # namespace (shared with the container) and are brought up/down by the Lean-Mesh
+    # tile (`sidesystem-ctl mesh up|down`), even with the container stopped. These
+    # units only failed at boot here (`nft` cannot initialise its netlink cache on
+    # this kernel), so they are kept installed for the ctl but never started at boot.
+    lean-mesh-paloma.wantedBy = lib.mkForce [ ];
+    lean-mesh-personal.wantedBy = lib.mkForce [ ];
+  };
+  # Its service Requires= lean-mesh-personal, so every run just re-failed that unit.
+  systemd.timers.lean-mesh-personal-roam.wantedBy = lib.mkForce [ ];
 
   # NixOS-defined user unit (audio bridge) follows the user-manager target.
   systemd.user.services.sidesystem-audio-bridge = retarget null;
