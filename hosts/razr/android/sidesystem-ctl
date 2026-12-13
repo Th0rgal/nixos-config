@@ -674,7 +674,7 @@ services_start() {
         sleep 2
     fi
     ensure_container_hw_bridge || true
-    log "Starting on-demand services (sidesystem-services.target; Bonsai, Orb, hardware daemons)..."
+    log "Starting on-demand services (sidesystem-services.target; local inference, Orb, hardware daemons)..."
     if ! services_target_known; then
         # Older running system: all of these already run from boot.
         log "Note: no sidesystem-services.target in the running system (not switched yet); boot services are already up."
@@ -2028,6 +2028,9 @@ bonsai_proxy_listening() {
 }
 
 ensure_bonsai_proxy() {
+    # Never race a loading lean-infer unit for :8090. Require positive
+    # confirmation of a legacy generation even if the container probe fails.
+    services_probe 'test ! -e /etc/sidesystem/lean-infer' || return 0
     if bonsai_proxy_listening; then
         return 0
     fi
