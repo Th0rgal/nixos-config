@@ -20,8 +20,13 @@ in
         host = "127.0.0.1";
         port = 8090;
         cdspPassthrough = true;
+        supplementaryGroups = [ "droidspaces-gpu" ];
+        # Resolve Android framework libraries before vendor copies for libbinder_ndk.
+        environment.LD_LIBRARY_PATH = "/system/lib64:/vendor/lib64:/apex/com.android.runtime/lib64/bionic";
         readOnlyPaths = [ models ];
         extraArgs = [
+          # Keep only bank zero resident. Loading additional banks triggered LMKD.
+          "--paged-moe"
           "--model"
           "${models}/qwen4-35b-a3b-hq3.linfer"
           "--engram"
