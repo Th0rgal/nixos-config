@@ -19,14 +19,19 @@
 #
 # SSH stays reachable in minimal mode without an always-on daemon via
 # socket activation (`services.openssh.startWhenNeeded` in default.nix).
-{ lib, inventory, ... }:
+{
+  config,
+  lib,
+  inventory,
+  ...
+}:
 let
   inherit (inventory) user;
   target = "sidesystem-services.target";
 
   # System services that used to be `wantedBy = [ "multi-user.target" ]`.
   onDemandServices = [
-    "bonsai-proxy"
+    (if config.services.lean-infer.enable or false then "lean-infer" else "bonsai-proxy")
     "orb-core-local"
     "orb-node"
     "sidesystem-upowerd"
@@ -68,7 +73,7 @@ let
   };
 in
 {
-  systemd.targets.sidesystem-services.description = "SideSystem on-demand services (Bonsai, Orb, hardware daemons)";
+  systemd.targets.sidesystem-services.description = "SideSystem on-demand services (local inference, Orb, hardware daemons)";
   systemd.user.targets.sidesystem-services.description =
     "SideSystem on-demand user services (audio bridge, cloud, timers)";
 

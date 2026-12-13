@@ -148,6 +148,9 @@ if discovered:
 existing["$schema"] = "https://opencode.ai/config.json"
 existing["update"] = "disable"
 hostname = (socket.gethostname() or "").strip().lower()
+linfer = hostname == "razr" and pathlib.Path("/etc/sidesystem/lean-infer").is_file()
+local_id = "qwen4-35b-a3b-linfer" if linfer else "qwen4-35b-a3b-tri"
+local_name = "Qwen4 35B A3B lean-infer" if linfer else "Qwen4 35B A3B Tri-Engine"
 local_npu_present = hostname == "razr"
 if not local_npu_present:
     try:
@@ -156,7 +159,7 @@ if not local_npu_present:
     except OSError:
         local_npu_present = False
 
-existing["model"] = "bonsai-local/qwen4-35b-a3b-tri" if local_npu_present else "orbrouter/builtin/smart"
+existing["model"] = f"bonsai-local/{local_id}" if local_npu_present else "orbrouter/builtin/smart"
 providers = existing.get("providers")
 if not isinstance(providers, dict):
     providers = {}
@@ -171,15 +174,15 @@ providers["orbrouter"] = {
 }
 if local_npu_present:
     providers["bonsai-local"] = {
-        "name": "Local Tri-Engine NPU (Hexagon V79 + Adreno + Oryon)",
+        "name": "Local lean-infer NPU" if linfer else "Local Tri-Engine NPU (Hexagon V79 + Adreno + Oryon)",
         "package": "@opencode/ai/providers/openai-compatible",
         "settings": {
             "baseURL": "http://127.0.0.1:8090/v1",
             "apiKey": "local-npu",
         },
         "models": {
-            "qwen4-35b-a3b-tri": {
-                "name": "Qwen4 35B A3B Tri-Engine (Local NPU)",
+            local_id: {
+                "name": f"{local_name} (Local NPU)",
                 "limit": {"context": 6144, "output": 1536},
             },
         },
