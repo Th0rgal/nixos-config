@@ -90,6 +90,9 @@ jobs:
             extra-trusted-public-keys = ${{ vars.NIX_EXTRA_PUBLIC_KEY }}
       - uses: DeterminateSystems/magic-nix-cache-action@v15
         if: runner.environment != 'self-hosted'
+      - name: Check Orb rebuild pinning
+        if: matrix.arch == 'x86_64'
+        run: bash ci/rebuild-orb.sh
       - name: Evaluate all hosts
         # The private inventory input is replaced by the same-shaped public stub.
         run: |

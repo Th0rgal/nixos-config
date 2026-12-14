@@ -34,6 +34,8 @@ let
       pkgs.jq
       pkgs.gawk
       pkgs.openssh
+      pkgs.util-linux
+      pkgs.diffutils
       pkgs.coreutils
     ];
     text = ''
@@ -128,14 +130,6 @@ let
           # skipped the build and could not run in the check phase.
           overrides+=(--override-input omarchnix/scribe "git+file://$scribe")
         fi
-        if [ "$local_orb" = 0 ] && [ "$bump_orb" = 0 ] && [ -f "$omarchnix/flake.lock" ]; then
-          om_orb_rev=$(jq -r '.nodes.orb.locked.rev // empty' "$omarchnix/flake.lock" 2>/dev/null || true)
-          fl_orb_rev=$(jq -r '.nodes.orb.locked.rev // empty' "$flake/flake.lock" 2>/dev/null || true)
-          if [ -n "$om_orb_rev" ] && [ "$om_orb_rev" != "$fl_orb_rev" ]; then
-            echo "rebuild: syncing omarchnix/orb to ''${om_orb_rev:0:9} (from $omarchnix/flake.lock)" >&2
-            overrides+=(--override-input omarchnix/orb "github:Th0rgal/orb/$om_orb_rev")
-          fi
-        fi
       elif [ "$bump_orb" = 1 ]; then
         echo "rebuild: --bump-orb needs a local omarchnix checkout at $omarchnix" >&2
         exit 2
@@ -210,6 +204,43 @@ let
         fi
         return 1
       }
+
+      # Resolve the mutable ref once. Nix can return a cached branch after a
+      # rate limit, even with --refresh. Stage the graph before publishing it.
+      update_omarchnix_inputs() (
+        local input lock stage rev
+        lock="$omarchnix/flake.lock"
+        for input in "$@"; do
+          if [ "$input" = orb ]; then
+            stage=$(mktemp -d "$omarchnix/.orb-update.XXXXXXXX")
+            trap 'rm -rf -- "$stage"' EXIT
+            cp "$lock" "$stage/before"
+            if ! rev=$(ls_remote_rev https://github.com/Th0rgal/orb.git HEAD) || [[ ! "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "rebuild: cannot resolve Orb HEAD, keeping the previous lock" >&2
+              exit 1
+            fi
+            nix flake update --refresh --flake "$omarchnix" --output-lock-file "$stage/next" \
+              --override-input orb "github:Th0rgal/orb/$rev" "$@"
+            jq -e --arg rev "$rev" --slurpfile before "$stage/before" '
+              def orb: .nodes[.nodes[.root].inputs.orb];
+              (orb.original == ($before[0] | orb.original)) and
+              (orb.original == {type:"github",owner:"Th0rgal",repo:"orb"}) and
+              (orb.locked.rev == $rev) and (orb.locked.narHash | length > 0)
+            ' "$stage/next" >/dev/null || {
+              echo "rebuild: rejected unexpected Orb resolution" >&2
+              exit 1
+            }
+            chmod --reference="$lock" "$stage/next"
+            if ! cmp -s "$stage/before" "$lock"; then
+              echo "rebuild: omarchnix lock changed during update, retry" >&2
+              exit 1
+            fi
+            mv "$stage/next" "$lock"
+            exit 0
+          fi
+        done
+        nix flake update --refresh --flake "$omarchnix" "$@"
+      )
 
       # List unpinned direct inputs from a flake.lock: name, url, ref, locked_rev.
       # When mode="all", include all unpinned github/git inputs; otherwise only Th0rgal/*.
@@ -483,6 +514,12 @@ let
         fi
       }
 
+      # Serialize cooperating updates through the final override selection.
+      if [ "$using_local_omarchnix" = 1 ] && [ "$do_update" = 1 ]; then
+        exec 9<"$omarchnix"
+        flock -w 60 9 || { echo "rebuild: another update is in progress" >&2; exit 1; }
+      fi
+
       if [ "$do_pull" = 1 ] || [ "$do_update" = 1 ]; then
         check_stale_repos
         if [ "$do_pull" = 1 ]; then
@@ -550,7 +587,7 @@ let
               fi
               if [ ''${#all_om_inputs[@]} -gt 0 ]; then
                 echo "rebuild: updating omarchnix flake inputs: ''${all_om_inputs[*]}" >&2
-                nix flake update --refresh --flake "$omarchnix" "''${all_om_inputs[@]}"
+                update_omarchnix_inputs "''${all_om_inputs[@]}"
                 stale_omarchnix_names=()
                 stale_omarchnix_lines=()
                 failed_omarchnix_names=()
@@ -574,7 +611,7 @@ let
               fi
               if [ ''${#upd_om_inputs[@]} -gt 0 ]; then
                 echo "rebuild: updating omarchnix flake inputs: ''${upd_om_inputs[*]}" >&2
-                nix flake update --refresh --flake "$omarchnix" "''${upd_om_inputs[@]}"
+                update_omarchnix_inputs "''${upd_om_inputs[@]}"
                 stale_omarchnix_names=()
                 stale_omarchnix_lines=()
                 failed_omarchnix_names=()
@@ -614,7 +651,7 @@ let
             fi
             if [ ''${#routed_om[@]} -gt 0 ]; then
               echo "rebuild: updating omarchnix flake inputs: ''${routed_om[*]}" >&2
-              nix flake update --refresh --flake "$omarchnix" "''${routed_om[@]}"
+              update_omarchnix_inputs "''${routed_om[@]}"
               remove_stale_entries om "''${routed_om[@]}"
             fi
           fi
@@ -637,6 +674,18 @@ let
         fi
       fi
 
+      if [ "$using_local_omarchnix" = 1 ] && [ "$local_orb" = 0 ] && [ -f "$omarchnix/flake.lock" ]; then
+        om_orb_rev=$(jq -r '.nodes[.nodes[.root].inputs.orb].locked.rev // empty' "$omarchnix/flake.lock" 2>/dev/null || true)
+        fl_orb_rev=$(jq -r '.nodes.orb.locked.rev // empty' "$flake/flake.lock" 2>/dev/null || true)
+        if [ -n "$om_orb_rev" ] && [ "$om_orb_rev" != "$fl_orb_rev" ]; then
+          echo "rebuild: syncing omarchnix/orb to ''${om_orb_rev:0:9} (from $omarchnix/flake.lock)" >&2
+          overrides+=(--override-input omarchnix/orb "github:Th0rgal/orb/$om_orb_rev")
+        fi
+      fi
+
+      if [ "$using_local_omarchnix" = 1 ] && [ "$do_update" = 1 ]; then
+        exec 9<&-
+      fi
       if [ "$verb" = dry ]; then
         if [ -z "$host" ]; then read -r host </proc/sys/kernel/hostname; fi
         nix build --dry-run --no-link "$flake#nixosConfigurations.$host.config.system.build.toplevel" "''${overrides[@]}" "''${extra[@]}"
