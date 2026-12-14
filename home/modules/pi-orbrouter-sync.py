@@ -202,6 +202,9 @@ providers["orb"] = {
 
 # On Razr 60 Ultra (or any host running local bonsai-proxy on :8090), register Qwen4 35B Tri-Engine v2 NPU.
 hostname = (socket.gethostname() or "").strip().lower()
+linfer = hostname == "razr" and pathlib.Path("/etc/sidesystem/lean-infer").is_file()
+local_id = "qwen4-35b-a3b-linfer" if linfer else "qwen4-35b-a3b-tri"
+local_name = "Qwen4 35B A3B lean-infer" if linfer else "Qwen4 35B A3B Tri-Engine"
 bonsai_present = hostname == "razr"
 if not bonsai_present:
     try:
@@ -221,8 +224,8 @@ if bonsai_present:
         },
         "models": [
             {
-                "id": "qwen4-35b-a3b-tri",
-                "name": "Qwen4 35B A3B Tri-Engine (Local NPU)",
+                "id": local_id,
+                "name": f"{local_name} (Local NPU)",
                 "reasoning": False,
                 "input": ["text"],
                 # Advertise 6144 to Pi so Pi auto-compacts ~2K tokens before llama-server's hard -c 8192 ceiling.
@@ -247,10 +250,12 @@ if settings_file.exists() and not settings_file.is_symlink():
 elif settings_file.is_symlink():
     settings_file.unlink()
 
-if bonsai_present and settings.get("defaultProvider") == "bonsai-local" and settings.get("defaultModel") == "ternary-bonsai-2.5-27b":
-    settings["defaultModel"] = "qwen4-35b-a3b-tri"
+if bonsai_present and settings.get("defaultProvider") == "bonsai-local" and settings.get("defaultModel") in (
+    "ternary-bonsai-2.5-27b", "qwen4-35b-a3b-tri", "qwen4-35b-a3b-linfer"
+):
+    settings["defaultModel"] = local_id
 settings.setdefault("defaultProvider", "bonsai-local" if bonsai_present else "orb")
-settings.setdefault("defaultModel", "qwen4-35b-a3b-tri" if bonsai_present else "builtin/smart")
+settings.setdefault("defaultModel", local_id if bonsai_present else "builtin/smart")
 if bonsai_present:
     settings.setdefault("defaultThinkingLevel", "off")
 settings["checkForUpdates"] = False

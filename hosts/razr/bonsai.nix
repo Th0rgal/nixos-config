@@ -2,11 +2,14 @@
 # Keeps model RAM at 0 MiB when idle (wake-on-request + 180s idle-unload + 46 C thermal guard
 # + UFS 4.0 prefix-state cache for fast OpenCode / Pi turns).
 {
+  config,
   lib,
   pkgs,
   ...
 }:
 let
+  useLinfer = config.services.lean-infer.enable or false;
+  backend = if useLinfer then "lean-infer.service" else "bonsai-proxy.service";
   bonsaiProxy = ./bonsai-proxy.py;
 
   orbCoreLibPath = lib.makeLibraryPath [
@@ -43,7 +46,7 @@ let
   '';
 in
 {
-  systemd.services.bonsai-proxy = {
+  systemd.services.bonsai-proxy = lib.mkIf (!useLinfer) {
     description = "Qwen4 35B Tri-Engine v2 wake-on-request & UFS prompt-cache proxy (:8090 -> :8092)";
     wantedBy = [ "multi-user.target" ];
     after = [ "network.target" ];
@@ -72,9 +75,9 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [
       "network.target"
-      "bonsai-proxy.service"
+      backend
     ];
-    wants = [ "bonsai-proxy.service" ];
+    wants = [ backend ];
     serviceConfig = {
       User = "thomas";
       Group = "users";
@@ -87,7 +90,7 @@ in
 
   home-manager.users.thomas.xdg.configFile."opencode/agents/bonsai-fast.md".text = ''
     ---
-    description: Compact low-latency local coding agent optimized for Ternary Bonsai 2.5 27B on Razr NPU
+    description: Compact low-latency local coding agent optimized for Qwen4 35B A3B on Razr NPU
     mode: primary
     ---
     You are a concise, accurate coding assistant running locally on a Motorola Razr 60 Ultra.
