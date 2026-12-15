@@ -29,7 +29,9 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/input.h>
 #include <poll.h>
+#include <sys/ioctl.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -132,10 +134,34 @@ static void reap_children(void) {
 
 /* ---------------- Hinge / Hall sensor detection ---------------- */
 static void detect_hinge_sysfs(void) {
-    /* Motorola Razr 60 Ultra native active-low Hall sensor: 0 = folded closed, 1 = open */
-    if (access("/sys/class/hall/rawdata", R_OK) == 0) {
-        snprintf(g_hinge_sysfs, sizeof(g_hinge_sysfs), "/sys/class/hall/rawdata");
-        return;
+    /* Motorola Razr 60 Ultra hinge SW_LID evdev node ("MotFlip_LID").
+     * Note: /sys/class/hall/rawdata is phone_case_hall_sensor, NOT the hinge. */
+    DIR *id = opendir("/sys/class/input");
+    if (id) {
+        struct dirent *ide;
+        while ((ide = readdir(id)) != NULL) {
+            if (strncmp(ide->d_name, "input", 5) != 0) continue;
+            char npath[512], nval[64];
+            snprintf(npath, sizeof(npath), "/sys/class/input/%.200s/name", ide->d_name);
+            if (read_file_str(npath, nval, sizeof(nval)) == 0 && strcmp(nval, "MotFlip_LID") == 0) {
+                char idir[512];
+                snprintf(idir, sizeof(idir), "/sys/class/input/%.200s", ide->d_name);
+                DIR *ed = opendir(idir);
+                if (ed) {
+                    struct dirent *ede;
+                    while ((ede = readdir(ed)) != NULL) {
+                        if (strncmp(ede->d_name, "event", 5) == 0) {
+                            snprintf(g_hinge_sysfs, sizeof(g_hinge_sysfs), "evdev:/dev/input/%.200s", ede->d_name);
+                            closedir(ed);
+                            closedir(id);
+                            return;
+                        }
+                    }
+                    closedir(ed);
+                }
+            }
+        }
+        closedir(id);
     }
     static const char *const candidates[] = {
         "/sys/class/switch/hall/state",
@@ -181,14 +207,17 @@ static const char *read_hinge_state(void) {
     if (g_hinge_sysfs[0] == '\0') {
         return "unknown";
     }
+    if (strncmp(g_hinge_sysfs, "evdev:", 6) == 0) {
+        int fd = open(g_hinge_sysfs + 6, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) return "unknown";
+        unsigned long sw = 0;
+        int rc = ioctl(fd, EVIOCGSW(sizeof(sw)), &sw);
+        close(fd);
+        if (rc < 0) return "unknown";
+        return (sw & (1UL << SW_LID)) ? "closed" : "open";
+    }
     char buf[128];
     if (read_file_str(g_hinge_sysfs, buf, sizeof(buf)) != 0) {
-        return "unknown";
-    }
-    /* Razr 60 Ultra /sys/class/hall/rawdata is active-low: 0 = CLOSED_HALL, 1 = open */
-    if (strcmp(g_hinge_sysfs, "/sys/class/hall/rawdata") == 0) {
-        if (strcmp(buf, "0") == 0) return "closed";
-        if (strcmp(buf, "1") == 0) return "open";
         return "unknown";
     }
     /* Generic switch/extcon: "1" or "HALL=1" or "closed" means folded shut */

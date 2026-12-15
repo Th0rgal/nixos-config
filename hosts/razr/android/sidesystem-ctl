@@ -305,11 +305,29 @@ read_thermals_and_power() {
         NPU_READY="true"
     fi
 
-    # Live hinge / fold state (Razr 60 Ultra active-low /sys/class/hall/rawdata: 0 = closed)
+    # Live hinge / fold state via MotFlip_LID SW_LID bit 0 (0 = open, 1 = closed).
+    # Note: /sys/class/hall/rawdata is phone_case_hall_sensor (0 without a case), not the hinge.
     LID_CLOSED="false"
-    if [ -r /sys/class/hall/rawdata ]; then
-        hall_v="$(tr -dc '0-9' < /sys/class/hall/rawdata 2>/dev/null || true)"
-        [ "$hall_v" = "0" ] && LID_CLOSED="true"
+    _found_lid=0
+    for _inp in /sys/class/input/input*; do
+        if [ "$(cat "$_inp/name" 2>/dev/null)" = "MotFlip_LID" ]; then
+            for _evd in "$_inp"/event*; do
+                _evn="${_evd##*/}"
+                if [ -c "/dev/input/$_evn" ]; then
+                    _sw="$(getevent -s 5 "/dev/input/$_evn" 2>/dev/null | tr -dc '0-9a-fA-F')"
+                    case "$_sw" in
+                        *[13579bBdDfF]) LID_CLOSED="true";  _found_lid=1 ;;
+                        ?*)             LID_CLOSED="false"; _found_lid=1 ;;
+                    esac
+                    break 2
+                fi
+            done
+        fi
+    done
+    if [ "$_found_lid" -eq 0 ] && command -v cmd >/dev/null 2>&1; then
+        case "$(cmd device_state print-state 2>/dev/null | tr -dc '0-9')" in
+            0|1) LID_CLOSED="true" ;;
+        esac
     fi
 
     # Live kernel charge_control_end_threshold overrides state if set

@@ -346,11 +346,10 @@ static gboolean poll_sysfs(gpointer user_data) {
         g_st.charge_threshold_enabled = FALSE;
     }
 
-    /* Razr 60 Ultra Hall sensor (/sys/class/hall/rawdata: 0 = CLOSED_HALL, 1 = open) */
-    if (read_str("/sys/class/hall/rawdata", buf, sizeof(buf)) == 0) {
-        g_st.lid_is_present = TRUE;
-        g_st.lid_is_closed = (strcmp(buf, "0") == 0);
-    } else {
+    /* Query Android hinge state via sidesystem-bridged (MotFlip_LID SW_LID),
+     * falling back to persisted HINGE_STATE_PATH. Note: /sys/class/hall/rawdata
+     * is phone_case_hall_sensor, not the foldable hinge. */
+    {
         char reply[64] = {0};
         if (bridge_rpc("HINGE_GET", reply, sizeof(reply))) {
             if (strcmp(reply, "OK closed") == 0) {
