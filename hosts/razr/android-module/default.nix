@@ -23,7 +23,7 @@ let
 
   modulePackage = pkgs.stdenvNoCC.mkDerivation {
     pname = "razr-android-module";
-    version = "1.0.0";
+    version = "1.2.2";
     dontUnpack = true;
     preferLocalBuild = true;
 
@@ -47,93 +47,21 @@ let
       cat > "$mod/module.prop" <<'EOF'
       id=razr-omarchnix
       name=Razr 60 Ultra — Omarchnix Fonts, Keymaps & Tweaks
-      version=1.1.0
-      versionCode=110
+      version=1.2.2
+      versionCode=122
       author=thomas
-      description=Declarative Nix-built Magisk/KernelSU module adding Omarchnix fonts (IBM Plex Sans, Michelangelus, Lilex) to Moto Personalize, left AI key -> F13 remap, and boot-time Android tweaks.
+      description=Declarative Nix-built KernelSU-Next/Magisk module adding Omarchnix fonts (IBM Plex Sans, Michelangelus, Lilex), left AI key -> F13 remap, KernelSU App Profiles, Scribe NPU sepolicy, and Monolith hooks.
       EOF
+      sed -i 's/^      //' "$mod/module.prop"
 
-      cat > "$mod/service.sh" <<'EOF'
-      #!/system/bin/sh
-      # Wait until Android boot completes before applying device_config / settings.
-      while [ "$(getprop sys.boot_completed)" != "1" ]; do
-        sleep 2
-      done
-
-      # Keep SideSystem / Termux Linux containers alive (disable Android 12-15 phantom process killer).
-      /system/bin/device_config set_sync_disabled_for_tests persistent
-      /system/bin/device_config put activity_manager max_phantom_processes 2147483647
-      settings put global settings_enable_monitor_phantom_procs false
-
-      # Snappy, calm 0.5x system animation scales (consistent with Omarchnix desktop feel).
-      settings put global window_animation_scale 0.5
-      settings put global transition_animation_scale 0.5
-      settings put global animator_duration_scale 0.5
-
-      # Set Monolith as the default back/cover screen launcher (both package & component).
-      if pm path de.mm20.launcher2.debug >/dev/null 2>&1; then
-        cmd overlay fabricate --target android --name monolith_cover_home android:string/config_secondaryHomePackage 0x03 de.mm20.launcher2.debug 2>/dev/null || true
-        cmd overlay enable com.android.shell:monolith_cover_home 2>/dev/null || true
-        cmd overlay fabricate --target android --name monolith_cover_component android:string/config_secondaryHomeComponent 0x03 de.mm20.launcher2.debug/de.mm20.launcher2.ui.starship.MonolithCoverActivity 2>/dev/null || true
-        cmd overlay enable com.android.shell:monolith_cover_component 2>/dev/null || true
-        pm grant de.mm20.launcher2.debug android.permission.WRITE_SECURE_SETTINGS 2>/dev/null || true
-        if [ -x /data/adb/lspd/cli ]; then
-          /data/adb/lspd/cli modules enable de.mm20.launcher2.debug >/dev/null 2>&1 || true
-          /data/adb/lspd/cli scope add de.mm20.launcher2.debug \
-            com.motorola.launcher3/0 \
-            com.android.systemui/0 \
-            com.motorola.clockface/0 \
-            system/0 >/dev/null 2>&1 || true
-        fi
-        # Restart Quickstep once at boot so MonolithSecondaryHomeHook (RecentsActivity
-        # FLAG_SHOW_WALLPAPER) always attaches cleanly, and watch future in-place APK updates.
-        am force-stop com.motorola.launcher3 >/dev/null 2>&1 || true
-        if [ -f /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh ]; then
-          setsid sh /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh </dev/null >/dev/null 2>&1 &
-        fi
-      fi
-
-      # Clean status bar: hide noisy system icons, strip app notification icons on the left,
-      # and keep IBM Plex Sans active as the system UI font (lockscreen dates, status bar, menus).
-      cmd overlay enable-exclusive com.android.theme.font.IBMPlexSans 2>/dev/null || true
-      settings put secure icon_blacklist nfc,ims,alarm_clock,bluetooth,volume,mute,headset,rotate,data_saver,managed_profile,zen
-      cmd overlay enable-exclusive com.android.internal.systemui.navbar.gestural 2>/dev/null || true
-      settings put secure navigation_mode 2
-      cmd overlay fabricate --target com.android.systemui --name monolith_statusbar_clean com.android.systemui:integer/max_notif_static_icons 0x10 0 2>/dev/null || true
-      cmd overlay enable com.android.shell:monolith_statusbar_clean 2>/dev/null || true
-
-      # Keep core personal apps exempt from Doze/App Standby throttling.
-      for pkg in de.mm20.launcher2.debug com.th0rgal.orbvoice md.thomas.sidesystem; do
-        dumpsys deviceidle whitelist "+$pkg" >/dev/null 2>&1 || true
-      done
-
-      # Stop Qualcomm diagnostic loggers & subsystem crash dumper (burns continuous CPU/IO without affecting Wi-Fi/modem/NPU).
-      stop vendor.cnss_diag 2>/dev/null || true
-      stop vendor.ipacm-diag 2>/dev/null || true
-      stop vendor.ss_ramdump 2>/dev/null || true
-
-      # Tune VM/ZRAM for 16 GB RAM: reduce kswapd0 thrashing and ZRAM multi-page read-ahead latency.
-      echo 60 > /proc/sys/vm/swappiness 2>/dev/null || true
-      echo 75 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
-      echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
-
-      # Apply safe, reversible debloat list (carrier bloat, telemetry, demo, live wallpapers).
-      if [ -f /data/adb/modules/razr-omarchnix/debloat.txt ]; then
-        while IFS= read -r pkg; do
-          case "$pkg" in
-            ""|\#*) continue ;;
-          esac
-          pm disable-user --user 0 "$pkg" >/dev/null 2>&1 || true
-        done < /data/adb/modules/razr-omarchnix/debloat.txt
-      fi
-      EOF
-      chmod 0755 "$mod/service.sh"
-
+      cp "${./sepolicy.rule}" "$mod/sepolicy.rule"
+      cp "${./ksu-profiles.sh}" "$mod/ksu-profiles.sh"
+      cp "${./post-fs-data.sh}" "$mod/post-fs-data.sh"
+      cp "${./boot-completed.sh}" "$mod/boot-completed.sh"
+      cp "${./service.sh}" "$mod/service.sh"
       cp "${./debloat.txt}" "$mod/debloat.txt"
       cp "${./monolith-cover-watch.sh}" "$mod/monolith-cover-watch.sh"
-      chmod 0755 "$mod/monolith-cover-watch.sh"
       cp "${./monolith-hook-watch.sh}" "$mod/monolith-hook-watch.sh"
-      chmod 0755 "$mod/monolith-hook-watch.sh"
 
       # Remap left AI key (scancode 217) from ASSIST to F13 (replaces standalone razr-ai-key module)
       cp "${./keylayout/gpio-keys.kl}" "$mod/system/usr/keylayout/gpio-keys.kl"
@@ -180,7 +108,13 @@ let
       '') fontsSpec}
 
       chmod -R a+rX "$mod"
-      chmod 0755 "$mod/service.sh"
+      chmod 0755 \
+        "$mod/service.sh" \
+        "$mod/post-fs-data.sh" \
+        "$mod/boot-completed.sh" \
+        "$mod/ksu-profiles.sh" \
+        "$mod/monolith-cover-watch.sh" \
+        "$mod/monolith-hook-watch.sh"
 
       runHook postBuild
     '';
@@ -194,7 +128,7 @@ let
     '';
 
     meta = {
-      description = "Declarative Nix-built Magisk/KernelSU module for Motorola Razr 60 Ultra (Omarchnix fonts & tweaks)";
+      description = "Declarative Nix-built KernelSU-Next/Magisk module for Motorola Razr 60 Ultra (Omarchnix fonts, keymaps, profiles & hooks)";
       platforms = pkgs.lib.platforms.linux;
     };
   };
@@ -215,7 +149,7 @@ let
           --reboot|-r) DO_REBOOT=1 ;;
           --help|-h)
             echo "Usage: razr-deploy-android-module [--reboot]"
-            echo "Deploys the Nix-built Magisk/KernelSU module (${modulePackage}/module)"
+            echo "Deploys the Nix-built KernelSU-Next/Magisk module (${modulePackage}/module)"
             echo "to /data/adb/modules/razr-omarchnix on a connected Razr over ADB."
             exit 0
             ;;
@@ -231,9 +165,9 @@ let
         exit 1
       fi
 
-      echo "Deploying razr-omarchnix Magisk/KernelSU module from ${modulePackage}/module ..."
+      echo "Deploying razr-omarchnix module from ${modulePackage}/module ..."
       tar -C "${modulePackage}/module" -cf - . \
-        | adb shell "su -c 'rm -rf /data/adb/modules/razr-omarchnix && mkdir -p /data/adb/modules/razr-omarchnix && tar -C /data/adb/modules/razr-omarchnix -xf - && chown -R root:root /data/adb/modules/razr-omarchnix && chmod 0755 /data/adb/modules/razr-omarchnix/service.sh && chcon -R u:object_r:system_file:s0 /data/adb/modules/razr-omarchnix/system 2>/dev/null || true; [ -d /data/adb/modules/razr-ai-key ] && touch /data/adb/modules/razr-ai-key/disable || true'"
+        | adb shell "su -c 'rm -rf /data/adb/modules/razr-omarchnix && mkdir -p /data/adb/modules/razr-omarchnix && tar -C /data/adb/modules/razr-omarchnix -xf - && chown -R root:root /data/adb/modules/razr-omarchnix && chmod 0755 /data/adb/modules/razr-omarchnix/service.sh /data/adb/modules/razr-omarchnix/post-fs-data.sh /data/adb/modules/razr-omarchnix/boot-completed.sh /data/adb/modules/razr-omarchnix/ksu-profiles.sh /data/adb/modules/razr-omarchnix/monolith-cover-watch.sh /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh && chcon -R u:object_r:system_file:s0 /data/adb/modules/razr-omarchnix/system 2>/dev/null || true; [ -d /data/adb/modules/razr-ai-key ] && touch /data/adb/modules/razr-ai-key/disable || true'"
 
       echo "Installed to /data/adb/modules/razr-omarchnix."
 
@@ -247,9 +181,11 @@ let
         done
         sleep 3
         echo "Verifying registered font overlays:"
-        adb shell "su -c 'cmd overlay list | grep -iE \"IBMPlexSans|Michelangelus|Lilex\"'"
+        adb shell "su -c 'cmd overlay list --user 0 | grep -iE \"IBMPlexSans|Michelangelus|Lilex\"'"
       else
-        echo "Reboot the Razr (or re-run with --reboot) to activate the new fonts in Moto -> Personalize -> Fonts."
+        echo "Activating systemless mounts, KernelSU App Profiles, Scribe NPU sepolicy, and Vector hooks live..."
+        adb shell "su -M -c 'sh /data/adb/modules/razr-omarchnix/post-fs-data.sh && sh /data/adb/modules/razr-omarchnix/boot-completed.sh && sh /data/adb/modules/razr-omarchnix/service.sh'"
+        echo "Live activation complete (reboot or pass --reboot when you also want PackageManager to re-scan new RRO APKs)."
       fi
     '';
   };

@@ -38,7 +38,6 @@ com.motorola.dimo
 com.motorola.journal
 com.motorola.createwithai
 com.motorola.magicwords
-com.motorola.spaces
 
 # Heavy prebuilt animated live wallpapers (replaced by static Omarchnix Dark/Light portraits)
 com.motorola.livewallpaper3.prebuilt.blue_ryhme_cli
@@ -87,7 +86,6 @@ com.motorola.motosecurecore
 com.motorola.securevault
 com.motorola.securityhub
 com.motorola.securityhubext
-com.motorola.systemui.desk
 com.motorola.audiorecorder
 com.motorola.aitranslation
 com.motorola.iotservice
