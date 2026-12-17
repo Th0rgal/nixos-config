@@ -43,6 +43,7 @@ let
     "${home}/.config"
     "${home}/.local/share"
     "${home}/.orb"
+    "${home}/.bash_history"
     "${home}/.zsh_history"
     stateDir
   ];
@@ -227,7 +228,7 @@ let
     text = ''
       ${resticEnv}
       restic check --read-data-subset=1/16
-      probe=${lib.escapeShellArg "${home}/.zsh_history"}
+      probe=${lib.escapeShellArg "${home}/.bash_history"}
       target="$(mktemp -d)"
       trap 'rm -rf "$target"' EXIT
       restic restore latest --include "$probe" --target "$target"

@@ -728,7 +728,7 @@ in
       "audio"
       "networkmanager"
     ];
-    shell = "/run/current-system/sw/bin/zsh";
+    shell = "/run/current-system/sw/bin/bash";
     openssh.authorizedKeys.keys = lib.mkDefault user.sshKeys.admin;
   };
 
