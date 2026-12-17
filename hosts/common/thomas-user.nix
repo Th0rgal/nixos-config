@@ -42,6 +42,7 @@ let
       flake="''${REBUILD_FLAKE:-${workDir}/nixos-config}"
       omarchnix="''${REBUILD_OMARCHNIX:-${workDir}/omarchnix}"
       scribe="''${REBUILD_SCRIBE:-/home/${user.username}/work/scribe}"
+      monolith="''${REBUILD_MONOLITH:-/home/${user.username}/work/kvaesitso}"
       orb="''${REBUILD_ORB:-/home/${user.username}/work/orb}"
       verb=switch
       local_only=0
@@ -133,6 +134,14 @@ let
       elif [ "$bump_orb" = 1 ]; then
         echo "rebuild: --bump-orb needs a local omarchnix checkout at $omarchnix" >&2
         exit 2
+      fi
+
+      # Only override the published Relay packages while desktop work is uncommitted.
+      # Use the same tracked source for the shell and daemon, excluding .lake and APKs.
+      if [ "$locked" = 0 ] && [ -f "$monolith/flake.nix" ] &&
+         [ -n "$(git -C "$monolith" status --porcelain --untracked-files=no -- desktop nix flake.nix flake.lock)" ]; then
+        echo "rebuild: using local Relay edits from $monolith" >&2
+        overrides+=(--no-write-lock-file --override-input monolith "git+file://$monolith")
       fi
 
       if [ "$bump_orb" = 1 ]; then

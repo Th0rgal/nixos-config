@@ -37,7 +37,7 @@ data class IslandSnapshot(
 )
 
 object IslandState {
-    const val PKG_SCRIBE = "com.th0rgal.orbvoice"
+    const val PKG_SCRIBE = "md.th0rgal.scribe"
     const val PKG_SIDESYSTEM = "md.thomas.sidesystem"
     const val PKG_KVAESITSO = "de.mm20.launcher2.release"
 

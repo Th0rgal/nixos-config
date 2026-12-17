@@ -10,6 +10,23 @@
 let
   inherit (inventory) user;
   inherit (inventory) wallpapers;
+  # ChatGPT advertises Office files. Reveal these and unknown binaries in Flea.
+  revealTypes = [
+    "application/octet-stream"
+    "application/msword"
+    "application/vnd.ms-excel"
+    "application/vnd.ms-excel.sheet.macroEnabled.12"
+    "application/vnd.ms-excel.sheet.macroenabled.12"
+    "application/vnd.ms-powerpoint"
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    "application/vnd.oasis.opendocument.text"
+    "application/vnd.oasis.opendocument.presentation"
+    "application/vnd.oasis.opendocument.spreadsheet"
+    "text/csv"
+    "text/tab-separated-values"
+  ];
   starshipSubtle = import ../../themes/starship-subtle { inherit pkgs lib; };
 in
 {
@@ -288,6 +305,7 @@ in
       "application/vnd.anthropic.mcpb" = [ "com.anthropic.Claude.desktop" ];
       "application/vnd.anthropic.skill" = [ "com.anthropic.Claude.desktop" ];
     }
+    // lib.genAttrs revealTypes (_: [ "flea-reveal.desktop" ])
     // lib.genAttrs [
       "image/avif"
       "image/bmp"
@@ -344,6 +362,15 @@ in
   # Present Vesktop as "Discord" with the official Discord icon in Spotlight & Dock,
   # and share the unified SideSystem Orb monolith icon with the Android companion app.
   xdg.dataFile = {
+    "applications/flea-reveal.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Show in Flea
+      NoDisplay=true
+      Exec=${config.programs.omarchnix.flea.package}/bin/flea --gui --select %f
+      Icon=com.thisisgm.flea
+      MimeType=${lib.concatStringsSep ";" revealTypes};
+    '';
     "icons/hicolor/scalable/apps/discord.svg".source = ../assets/discord.svg;
     "icons/hicolor/scalable/apps/sidesystem.svg".source = ../assets/sidesystem.svg;
     "applications/vesktop.desktop".text = ''

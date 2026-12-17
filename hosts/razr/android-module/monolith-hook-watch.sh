@@ -34,6 +34,11 @@ reattach_quickstep() {
   fi
   am force-stop com.motorola.launcher3 >/dev/null 2>&1 || true
   am force-stop com.motorola.clockface >/dev/null 2>&1 || true
+  # Re-bind Monolith's 3D hinge-fold live wallpaper if an in-place APK update caused Android
+  # to fall back to static ImageWallpaper.
+  if ! dumpsys wallpaper 2>/dev/null | grep -q "mWallpaperComponent=ComponentInfo{de.mm20.launcher2.debug/de.mm20.launcher2.ui.starship.MonolithLiveWallpaperService}"; then
+    su 1000 -c "service call wallpaper 2 i32 1 s16 de.mm20.launcher2.debug s16 de.mm20.launcher2.ui.starship.MonolithLiveWallpaperService s16 android i32 3 i32 0" >/dev/null 2>&1 || true
+  fi
 }
 
 while true; do
