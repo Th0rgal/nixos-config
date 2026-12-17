@@ -298,13 +298,14 @@ in
       "image/jxl"
       "image/png"
       "image/qoi"
-      "image/svg+xml"
       "image/tiff"
       "image/tiff-fx"
       "image/webp"
-      "image/x-farbfeld"
-    ] (_: [ "imv.desktop" ])
-    // lib.genAttrs [
+      "image/x-fuji-raf"
+      "image/x-canon-cr2"
+      "image/x-canon-cr3"
+      "image/x-adobe-dng"
+      "image/x-sony-arw"
       "video/3gpp"
       "video/3gpp2"
       "video/avi"
@@ -319,6 +320,12 @@ in
       "video/x-matroska"
       "video/x-ms-wmv"
       "video/x-msvideo"
+    ] (_: [ "folio-photos.desktop" ])
+    // lib.genAttrs [
+      "image/svg+xml"
+      "image/x-farbfeld"
+    ] (_: [ "imv.desktop" ])
+    // lib.genAttrs [
       "audio/aac"
       "audio/flac"
       "audio/m4a"
