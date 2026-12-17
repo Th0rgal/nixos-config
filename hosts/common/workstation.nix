@@ -15,6 +15,29 @@
 }:
 let
   inherit (inventory) user;
+  # Keep the CLI used by Orb on the same model catalog as ChatGPT. The two
+  # executables share a protocol and must come from the same release.
+  desktopCodex =
+    pkgs.runCommand "codex-chatgpt-${pkgs.chatgpt.version}"
+      {
+        pname = "codex-chatgpt";
+        inherit (pkgs.chatgpt) version;
+      }
+      ''
+        mkdir -p "$out/bin"
+        for binary in codex codex-code-mode-host; do
+          ln -s "${pkgs.chatgpt}/lib/chatgpt/resources/$binary" "$out/bin/$binary"
+        done
+      '';
+  chatgptRestart = pkgs.writeShellApplication {
+    name = "chatgpt-restart";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.hostname
+      pkgs.libnotify
+    ];
+    text = builtins.readFile ./chatgpt-restart.sh;
+  };
   ledgerLiveDesktop = pkgs.callPackage ../../pkgs/ledger-live-desktop.nix { };
   rencal = pkgs.callPackage ../../pkgs/rencal.nix { };
   secretPath = config.thomas.secrets.path;
@@ -123,6 +146,25 @@ in
     );
 
     home-manager.users.${user.username} = {
+      home.packages = [ chatgptRestart ];
+      home.activation.checkChatGPT =
+        config.home-manager.users.${user.username}.lib.dag.entryAfter [ "writeBoundary" ]
+          ''
+            if [[ -L "${config.users.users.${user.username}.home}/.config/Codex/SingletonLock" ]]; then
+              run ${pkgs.systemd}/bin/systemd-run --user --collect --quiet \
+                ${lib.getExe chatgptRestart} --check ${pkgs.chatgpt}/lib/chatgpt/ChatGPT || true
+            fi
+          '';
+
+      wayland.windowManager.hyprland.extraConfig = lib.mkAfter ''
+        hl.bind("SUPER + Q", function()
+          local w = hl.get_active_window()
+          if w and w.class == "chatgpt" then
+            hl.dispatch(hl.dsp.exec_cmd("${lib.getExe chatgptRestart} --quit " .. w.pid))
+          end
+        end, { non_consuming = true })
+      '';
+
       xdg.dataFile."applications/cursor.desktop".source =
         let
           cursorRoot = "${config.users.users.${user.username}.home}/work/nixos/cursor";
@@ -164,6 +206,7 @@ in
       "antigravity-hub"
       "antigravity-cli"
       "chatgpt"
+      "chatgpt-primary-runtime"
       "claude-code"
       "claude-desktop"
       "cursor"
@@ -200,6 +243,14 @@ in
                 "update_url": "https://clients2.google.com/service/update2/crx"
               }
             }
+          }
+          EOF
+          cat > "$out/30-memory-saver.json" <<'EOF'
+          {
+            "HighEfficiencyModeEnabled": true,
+            "HighEfficiencyModeTimeBeforeDiscardInMinutes": 15,
+            "BatterySaverModeAvailability": 2,
+            "BackgroundModeEnabled": false
           }
           EOF
         '';
@@ -246,7 +297,7 @@ in
       (agentGit.wrap (maybeWrapElectron claude-desktop [ "claude-desktop" ]))
       # ChatGPT desktop (official Linux build), which includes the Codex app.
       (agentGit.wrap (maybeWrapElectron chatgpt [ "chatgpt" ]))
-      (agentGit.wrap codex)
+      (agentGit.wrap desktopCodex)
     ];
 
     # Remote Nix builder offload to dgx-spark (20-core aarch64, 119 GB RAM).
@@ -277,7 +328,7 @@ in
         "omarchnix-nix-cache-1:M8fGRfL4iXCG5onJ3hXe9c3/snMFHYOKSVCp/2cM7Fg="
       ];
       builders-use-substitutes = true;
-      connect-timeout = 5;
+      connect-timeout = 15;
       fallback = true;
       # Allow wheel users to pass `--option builders ""` (used by `rebuild --local`).
       trusted-users = [
@@ -290,7 +341,7 @@ in
       knownHosts.${inventory.builder.hostName}.publicKey = inventory.builder.hostKey;
       extraConfig = ''
         Host ${inventory.builder.hostName}
-          ConnectTimeout 5
+          ConnectTimeout 15
           Compression yes
           ServerAliveInterval 30
           ServerAliveCountMax 10

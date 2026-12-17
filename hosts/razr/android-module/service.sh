@@ -78,7 +78,19 @@ apply_user0_overlays() {
   cmd overlay enable --user 0 com.android.shell:monolith_statusbar_clean 2>/dev/null || cmd overlay enable com.android.shell:monolith_statusbar_clean 2>/dev/null || true
 }
 
+# Keep Monolith's GPU 3D hinge-fold + progressive blur live wallpaper bound on Home+Lock (which=3).
+# If an APK update or reboot ever resets the system wallpaper to static ImageWallpaper,
+# StarshipShellService.syncWallpaperForMode() falls back to static bitmaps unless rebound here.
+ensure_monolith_live_wallpaper() {
+  if pm path de.mm20.launcher2.debug >/dev/null 2>&1; then
+    if ! dumpsys wallpaper 2>/dev/null | grep -q "mWallpaperComponent=ComponentInfo{de.mm20.launcher2.debug/de.mm20.launcher2.ui.starship.MonolithLiveWallpaperService}"; then
+      su 1000 -c "service call wallpaper 2 i32 1 s16 de.mm20.launcher2.debug s16 de.mm20.launcher2.ui.starship.MonolithLiveWallpaperService s16 android i32 3 i32 0" >/dev/null 2>&1 || true
+    fi
+  fi
+}
+
 apply_user0_overlays
+ensure_monolith_live_wallpaper
 if pm path de.mm20.launcher2.debug >/dev/null 2>&1; then
   if [ -x /data/adb/lspd/cli ]; then
     /data/adb/lspd/cli modules enable de.mm20.launcher2.debug >/dev/null 2>&1 || true
@@ -110,6 +122,7 @@ if [ ! -d /sdcard/Android/data ]; then
     done
     sleep 2
     apply_user0_overlays
+    ensure_monolith_live_wallpaper
   ) </dev/null >/dev/null 2>&1 &
 fi
 
@@ -118,6 +131,7 @@ for pkg in \
   de.mm20.launcher2.debug \
   md.thomas.orb \
   md.thomas.orb.preview \
+  md.th0rgal.scribe \
   md.th0rgal.orbvoice \
   com.th0rgal.orbvoice \
   md.thomas.sidesystem \

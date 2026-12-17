@@ -139,6 +139,7 @@ for root_pkg in \
   md.thomas.omarchdroid \
   com.th0rgal.razrairdrop \
   md.thomas.fujibridge \
+  md.th0rgal.scribe \
   md.th0rgal.orbvoice \
   com.th0rgal.orbvoice \
   io.github.sds100.keymapper; do
