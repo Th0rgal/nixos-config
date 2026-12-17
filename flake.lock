@@ -420,11 +420,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1797529062,
-        "narHash": "sha256-cnW2JsILJZ16czSzzbfH6FbIDjLIE5cXkDEC9xNvauo=",
+        "lastModified": 1797534424,
+        "narHash": "sha256-ciV4U3Hjwl8fM6AGZ7VmI71VRTkbOC4wcser/bsQGJo=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "d366bd936d0bad8119cc1aca5ddcc7dcbadc0e11",
+        "rev": "8e3762b4456a1436b8cef19c7de26ac9413a92b3",
         "type": "github"
       },
       "original": {
