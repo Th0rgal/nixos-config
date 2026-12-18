@@ -25,7 +25,7 @@ in
       }
       // lib.optionalAttrs (settings.enableGateway or false) {
         inherit (settings) hostCA;
-        identityFile = secretPath "nix_builder_spark_key" "/root/.ssh/nix-builder-spark";
+        identityFile = secretPath "nix_builder_leanci_key" "/root/.ssh/nix-builder-leanci";
       };
     })
     {
@@ -34,7 +34,7 @@ in
       # as least-privilege `nixbuild`; when off-mesh, Nix transparently falls back locally.
       nix = {
         distributedBuilds = true;
-        buildMachines = lib.mkIf (!gateway) [
+        buildMachines = [
           {
             inherit (inventory.builder) hostName;
             protocol = "ssh-ng";
