@@ -51,6 +51,21 @@ in
     ];
   };
 
+  systemd.user.services.bitwarden-desktop = {
+    Unit = {
+      Description = "Bitwarden Desktop (native-messaging IPC host for browser Touch ID unlock)";
+      PartOf = [ "graphical-session.target" ];
+      After = [ "graphical-session.target" ];
+      ConditionEnvironment = "WAYLAND_DISPLAY";
+    };
+    Service = {
+      ExecStart = "/run/current-system/sw/bin/bitwarden";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
+
   systemd.user.services.relay-locald = {
     Unit = {
       Description = "Relay Desktop multi-channel sync & Mobile SMS outbox daemon";
