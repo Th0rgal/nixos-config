@@ -406,16 +406,6 @@ in
     '';
   };
 
-  # Prevent Bitwarden Desktop from silently autostarting a ~190 MiB background Electron
-  # instance on login (`gnome-keyring-daemon` owns `org.freedesktop.secrets`, and
-  # `x-scheme-handler/bitwarden` / Spotlight still launch Bitwarden on demand).
-  xdg.configFile."autostart/bitwarden.desktop".text = ''
-    [Desktop Entry]
-    Type=Application
-    Name=Bitwarden
-    Hidden=true
-  '';
-
   # Antigravity IDE editor defaults; user changes in its settings UI always win.
   programs.omarchnix.mutableJson.".config/Antigravity IDE/User/settings.json" = {
     onlyIfExists = ".config/Antigravity IDE";
