@@ -40,7 +40,6 @@ let
   };
   ledgerLiveDesktop = pkgs.callPackage ../../pkgs/ledger-live-desktop.nix { };
   rencal = pkgs.callPackage ../../pkgs/rencal.nix { };
-  secretPath = config.thomas.secrets.path;
   wrapElectron = config.thomas.workstation.wrapElectronForContainer;
 
   # In Android/droidspaces containers, Chromium/Electron user-namespace sandboxes are
@@ -109,6 +108,7 @@ in
     ./desktop.nix
     ./secrets.nix
     ./nix-github-token.nix
+    ./nix-builders.nix
     inputs.fuji-bridge.nixosModules.default
   ];
 
@@ -299,55 +299,6 @@ in
       (agentGit.wrap (maybeWrapElectron chatgpt [ "chatgpt" ]))
       (agentGit.wrap desktopCodex)
     ];
-
-    # Remote Nix builder offload to dgx-spark (20-core aarch64, 119 GB RAM).
-    # Each workstation signs its own inputs with its host-unique signing key and connects
-    # as least-privilege `nixbuild`; when off-mesh, Nix transparently falls back locally.
-    nix.distributedBuilds = true;
-    nix.buildMachines = [
-      {
-        inherit (inventory.builder) hostName;
-        protocol = "ssh-ng";
-        sshUser = "nixbuild";
-        sshKey = secretPath "nix_builder_spark_key" "/root/.ssh/nix-builder-spark";
-        systems = [ "aarch64-linux" ];
-        # Cap concurrent remote jobs to 4 so parallel NAR uploads don't saturate
-        # high-latency WAN/mesh links and trigger SSH Broken pipe timeouts.
-        maxJobs = 4;
-        speedFactor = 8;
-        supportedFeatures = [
-          "big-parallel"
-          "nixos-test"
-          "benchmark"
-        ];
-      }
-    ];
-    nix.settings = {
-      substituters = [ "https://omarchnix-nix-cache-gra.s3.gra.io.cloud.ovh.net" ];
-      trusted-public-keys = [
-        "omarchnix-nix-cache-1:M8fGRfL4iXCG5onJ3hXe9c3/snMFHYOKSVCp/2cM7Fg="
-      ];
-      builders-use-substitutes = true;
-      connect-timeout = 15;
-      fallback = true;
-      # Allow wheel users to pass `--option builders ""` (used by `rebuild --local`).
-      trusted-users = [
-        "root"
-        "@wheel"
-      ];
-      secret-key-files = [ (secretPath "nix_signing_key" "/etc/nix/signing-key.sec") ];
-    };
-    programs.ssh = {
-      knownHosts.${inventory.builder.hostName}.publicKey = inventory.builder.hostKey;
-      extraConfig = ''
-        Host ${inventory.builder.hostName}
-          ConnectTimeout 15
-          Compression yes
-          ServerAliveInterval 30
-          ServerAliveCountMax 10
-          TCPKeepAlive yes
-      '';
-    };
 
     programs.nh = {
       enable = true;

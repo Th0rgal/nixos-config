@@ -94,3 +94,23 @@ sudo bootstrap-secrets
 The fleet SSH map, lean-mesh peers and remote builder live in the private
 [`nixos-inventory`](https://github.com/Th0rgal/nixos-inventory) repository (the `inventory`
 flake input); CI and forks evaluate against [`ci/inventory-stub`](ci/inventory-stub/default.nix).
+
+### Staged lean.ci integration
+
+The workstation module supports the `omarchnix.nixosModules.leanciBuilder`
+export. An older pin keeps the current Spark builder and OVH substituter.
+After updating the pin, `inventory.leanci.cacheKey` adds the verified
+`leanci-nix-cache-1` public key and the HTTPS cache. Leave the key absent
+until a signed closure can be restored from the public origin.
+
+For m2air only, `inventory.leanci.enableGateway = true` selects the gateway
+and `inventory.leanci.hostCA` supplies the verified SSH certificate authority.
+The existing runtime builder identity is reused. Both destinations must accept
+the restricted arm64 account with valid certificates for nix.lean.ci. First
+verify direct Spark connectivity, gateway routing, and refusal fallback.
+Setting enableGateway to false restores direct nixbuild access to Spark while
+retaining cache access. Other workstations keep direct Spark routing.
+
+`ci/check-nix-builders.nix` evaluates five rollout combinations using the CI
+inventory fixture. Pass a nixpkgs path and the Omarchnix builder module path.
+The fixture keys never belong in the production inventory.
