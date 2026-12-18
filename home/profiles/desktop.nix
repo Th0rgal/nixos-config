@@ -33,6 +33,7 @@ in
   imports = [
     ./core.nix
     ../modules/backup.nix
+    ../modules/bitwarden.nix
     inputs.scribe.homeManagerModules.default
     inputs.fuji-bridge.homeManagerModules.default
     inputs.folio-photos.homeManagerModules.default
@@ -49,21 +50,6 @@ in
       "http://10.88.0.102:8766"
       "http://192.168.1.185:8766"
     ];
-  };
-
-  systemd.user.services.bitwarden-desktop = {
-    Unit = {
-      Description = "Bitwarden Desktop (native-messaging IPC host for browser Touch ID unlock)";
-      PartOf = [ "graphical-session.target" ];
-      After = [ "graphical-session.target" ];
-      ConditionEnvironment = "WAYLAND_DISPLAY";
-    };
-    Service = {
-      ExecStart = "/run/current-system/sw/bin/bitwarden";
-      Restart = "on-failure";
-      RestartSec = 5;
-    };
-    Install.WantedBy = [ "graphical-session.target" ];
   };
 
   systemd.user.services.relay-locald = {
