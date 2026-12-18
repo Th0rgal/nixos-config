@@ -2,7 +2,7 @@
 { nixpkgs, builderModule }:
 let
   stub = import ./inventory-stub;
-  cache = "https://cas.lean.ci/nix";
+  cache = "https://nix.lean.ci";
   key = "leanci-nix-cache-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   evaluate =
     hostName: module: leanci:
@@ -42,9 +42,12 @@ let
       machines = cfg.nix.buildMachines;
       nix = cfg.nix.settings;
     in
-    assert builtins.length machines == 1;
+    assert builtins.length machines == (if gateway then 2 else 1);
+    assert builtins.any (m: m.hostName == stub.builder.hostName && m.sshUser == "nixbuild") machines;
     assert
-      (builtins.head machines).hostName == (if gateway then "nix.lean.ci" else stub.builder.hostName);
+      builtins.any (
+        m: m.hostName == "build.nix.lean.ci" && m.sshUser == "arm64" && m.speedFactor > 8
+      ) machines == gateway;
     assert builtins.elem "https://omarchnix-nix-cache-gra.s3.gra.io.cloud.ovh.net" nix.substituters;
     assert builtins.elem cache (nix.extra-substituters or [ ]) == cached;
     assert builtins.elem key (nix.extra-trusted-public-keys or [ ]) == cached;
