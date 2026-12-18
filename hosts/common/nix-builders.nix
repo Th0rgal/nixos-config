@@ -1,0 +1,84 @@
+# Allow the cache and SSH gateway to roll out independently. Old omarchnix
+# pins and inventories without verified public keys keep the current setup.
+{
+  config,
+  inputs,
+  lib,
+  inventory,
+  ...
+}:
+let
+  secretPath = config.thomas.secrets.path;
+  module = inputs.omarchnix.nixosModules.leanciBuilder or null;
+  settings = inventory.leanci or { };
+  gateway =
+    module != null && config.networking.hostName == "m2air" && (settings.enableGateway or false);
+in
+{
+  imports = lib.optional (module != null) module;
+
+  config = lib.mkMerge [
+    (lib.optionalAttrs (module != null) {
+      omarchnix.leanciBuilder = {
+        cacheKey = settings.cacheKey or null;
+        enable = gateway;
+      }
+      // lib.optionalAttrs (settings.enableGateway or false) {
+        inherit (settings) hostCA;
+        identityFile = secretPath "nix_builder_spark_key" "/root/.ssh/nix-builder-spark";
+      };
+    })
+    {
+      # Remote Nix builder offload to dgx-spark (20-core aarch64, 119 GB RAM).
+      # Each workstation signs its own inputs with its host-unique signing key and connects
+      # as least-privilege `nixbuild`; when off-mesh, Nix transparently falls back locally.
+      nix = {
+        distributedBuilds = true;
+        buildMachines = lib.mkIf (!gateway) [
+          {
+            inherit (inventory.builder) hostName;
+            protocol = "ssh-ng";
+            sshUser = "nixbuild";
+            sshKey = secretPath "nix_builder_spark_key" "/root/.ssh/nix-builder-spark";
+            systems = [ "aarch64-linux" ];
+            # Cap concurrent remote jobs to 4 so parallel NAR uploads don't saturate
+            # high-latency WAN/mesh links and trigger SSH Broken pipe timeouts.
+            maxJobs = 4;
+            speedFactor = 8;
+            supportedFeatures = [
+              "big-parallel"
+              "nixos-test"
+              "benchmark"
+            ];
+          }
+        ];
+        settings = {
+          substituters = [ "https://omarchnix-nix-cache-gra.s3.gra.io.cloud.ovh.net" ];
+          trusted-public-keys = [
+            "omarchnix-nix-cache-1:M8fGRfL4iXCG5onJ3hXe9c3/snMFHYOKSVCp/2cM7Fg="
+          ];
+          builders-use-substitutes = true;
+          connect-timeout = 15;
+          fallback = true;
+          # Allow wheel users to pass `--option builders ""` (used by `rebuild --local`).
+          trusted-users = [
+            "root"
+            "@wheel"
+          ];
+          secret-key-files = [ (secretPath "nix_signing_key" "/etc/nix/signing-key.sec") ];
+        };
+      };
+      programs.ssh = {
+        knownHosts.${inventory.builder.hostName}.publicKey = inventory.builder.hostKey;
+        extraConfig = ''
+          Host ${inventory.builder.hostName}
+            ConnectTimeout 15
+            Compression yes
+            ServerAliveInterval 30
+            ServerAliveCountMax 10
+            TCPKeepAlive yes
+        '';
+      };
+    }
+  ];
+}
