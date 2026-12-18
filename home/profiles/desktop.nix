@@ -112,12 +112,19 @@ in
 
   home.activation.ensureScribeNotesDir = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     mkdir -p "$HOME/Notes"
-    # Clean up legacy Folio and ad-hoc local dev desktop entries now owned by Nix packages
+    # Clean up legacy Folio and ad-hoc local dev desktop entries & icons now owned by Nix packages
     # (and any stale helium.desktop with an old /nix/store path that breaks xdg-settings).
     rm -f "$HOME/.local/share/folio-app" "$HOME/.local/share/applications/folio.desktop" \
       "$HOME/.local/share/applications/fuji-bridge.desktop" \
       "$HOME/.local/share/applications/folio-photos.desktop" \
-      "$HOME/.local/share/applications/helium.desktop"
+      "$HOME/.local/share/applications/helium.desktop" \
+      "$HOME/.local/share/icons/hicolor/scalable/apps/folio.svg" \
+      "$HOME/.local/share/icons/hicolor/scalable/apps/folio-photos.svg" \
+      "$HOME/.local/share/icons/hicolor/512x512/apps/folio-photos.png" \
+      "$HOME/.local/share/icons/hicolor/scalable/apps/fuji-bridge.svg" \
+      "$HOME/.local/share/icons/hicolor/512x512/apps/fuji-bridge.png" \
+      "$HOME/.local/share/icons/hicolor/scalable/apps/scribe.svg" \
+      "$HOME/.local/share/icons/hicolor/512x512/apps/scribe.png"
   '';
 
   # Seed `~/Pictures/Wallpapers/*.webp` from `inputs.wallpapers` on fresh VMs/workstations,
