@@ -97,10 +97,12 @@ in
 
   home.activation.ensureScribeNotesDir = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     mkdir -p "$HOME/Notes"
-    # Clean up legacy Folio and ad-hoc local dev desktop entries now owned by Nix packages.
+    # Clean up legacy Folio and ad-hoc local dev desktop entries now owned by Nix packages
+    # (and any stale helium.desktop with an old /nix/store path that breaks xdg-settings).
     rm -f "$HOME/.local/share/folio-app" "$HOME/.local/share/applications/folio.desktop" \
       "$HOME/.local/share/applications/fuji-bridge.desktop" \
-      "$HOME/.local/share/applications/folio-photos.desktop"
+      "$HOME/.local/share/applications/folio-photos.desktop" \
+      "$HOME/.local/share/applications/helium.desktop"
   '';
 
   # Seed `~/Pictures/Wallpapers/*.webp` from `inputs.wallpapers` on fresh VMs/workstations,
@@ -390,6 +392,9 @@ in
     '';
     # Slack as a Helium web app: no official Linux arm64 desktop build exists, and
     # `--app` shares the running browser instead of a second Electron runtime.
+    # Wrap via `env` so `xdg-settings get default-web-browser` (which matches
+    # `$BROWSER=helium` against the first word of `Exec=` in `~/.local/share/applications`)
+    # never mistakes `slack.desktop` for `helium.desktop`.
     "applications/slack.desktop".text = ''
       [Desktop Entry]
       Version=1.5
@@ -398,7 +403,7 @@ in
       GenericName=Internet Messenger
       Comment=Slack web app in Helium
       Keywords=slack;chat;work;huddle;
-      Exec=helium --app=https://app.slack.com/client
+      Exec=${pkgs.coreutils}/bin/env helium --app=https://app.slack.com/client
       Icon=slack
       Terminal=false
       StartupWMClass=helium-app.slack.com__client-Default
