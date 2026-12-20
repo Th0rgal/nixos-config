@@ -28,7 +28,6 @@ let
       ControlPersist 8h
       ServerAliveInterval 30
       ServerAliveCountMax 20
-      TCPKeepAlive no
   '';
 
   renderStandaloneHost =
@@ -67,8 +66,21 @@ let
       IdentitiesOnly yes
       StrictHostKeyChecking accept-new
 
+    # fleet-session ${lib.concatStringsSep " " allPalomaAliases}
+    # The explicitly opened master has its own hard deadline. Only attach
+    # to its socket, never create a replacement there after disconnect.
+    Match originalhost "${lib.concatStringsSep "," allPalomaAliases}" exec "test -S /run/user/%i/orb-fleet-%C"
+      ControlMaster no
+      ControlPath /run/user/%i/orb-fleet-%C
+
+    Host ${lib.concatStringsSep " " allPalomaAliases}
+      ServerAliveInterval 30
+      ServerAliveCountMax 20
+      TCPKeepAlive yes
+      ForwardAgent no
+
     # One YubiKey touch / breakglass unlock per agent-core session: every ssh reuses
-    # this connection for 8 h, and it survives network drops of up to ~10 min.
+    # this connection for up to 8 h of idle time without a managed session.
     ${lib.concatMapStringsSep "\n" renderControlMaster controlMasterHosts}
     # Every other fleet host: one Touch ID / YubiKey touch covers a 10 min burst of
     # commands (agents run many short `ssh host cmd` calls). OpenSSH keeps the first
@@ -84,6 +96,14 @@ let
   '';
 in
 {
+  home.packages = [
+    (pkgs.writeScriptBin "fleet-ssh" (
+      builtins.replaceStrings [ "#!/usr/bin/env python3" ] [ "#!${pkgs.python3}/bin/python3" ] (
+        builtins.readFile ./fleet-ssh.py
+      )
+    ))
+  ];
+
   # OpenSSH rejects symlinks into world-readable `/nix/store` on strict configurations;
   # materialize `~/.ssh/config` as a `0600` regular file owned by the user.
   home.activation.declarativeSshConfig = config.lib.dag.entryAfter [ "writeBoundary" ] ''
