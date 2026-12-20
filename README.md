@@ -114,3 +114,19 @@ gateway to retain only Spark and keep the cache. Other workstations keep direct 
 `ci/check-nix-builders.nix` evaluates five rollout combinations using the CI
 inventory fixture. Pass a nixpkgs path and the Omarchnix builder module path.
 The fixture keys never belong in the production inventory.
+
+### Day-long SSH sessions
+
+Run `fleet-ssh open HOST` with a fleet alias and touch the hardware key when
+prompted. Normal SSH clients under your Linux user share this authenticated
+connection, including other terminal and Codex sessions. Use only on a trusted
+workstation. Agent forwarding stays off. Existing connections are independent.
+
+Check with `fleet-ssh status HOST` and revoke with `fleet-ssh close HOST`.
+Closing the master also closes channels using it. The user service stops after
+24 hours even if busy. Repeating open does not extend it. After a network loss,
+logout that ends the user manager, or reboot, open a fresh session. Leave durable
+work in a remote job with its own status and logs. Unmanaged connections retain
+the inventory's shorter idle timeouts.
+
+Run `python3 -B ci/test-fleet-ssh.py` to check the lifetime controls locally.
