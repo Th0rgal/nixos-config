@@ -101,11 +101,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797582878,
-        "narHash": "sha256-JM1X+TS0UJZAdZh/f3mMm/5Xh996/OEJTydyEIgzooQ=",
+        "lastModified": 1797724579,
+        "narHash": "sha256-P7BcXUNNeaaNleLlGXlUI81NbrhRQ9hckVTHotKoK9o=",
         "owner": "Th0rgal",
         "repo": "folio-photos",
-        "rev": "7c8505b3f0a8952a389b5b9ceaaee2cb1466073c",
+        "rev": "876617fc84185f15a8296bf2fb93201688e6f693",
         "type": "github"
       },
       "original": {
@@ -122,11 +122,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797512338,
-        "narHash": "sha256-95Q/xZGeu4nv63MrsncgjQ9E+9qAj2DKwTKz09Gf3cc=",
+        "lastModified": 1797724775,
+        "narHash": "sha256-X+N8osUnka7dKtkz8XzfadrVvjZopMghNaedFY3Affo=",
         "owner": "Th0rgal",
         "repo": "fuji-bridge",
-        "rev": "2e5315c994caebb6d5c2d8a96f3c883696afe54a",
+        "rev": "c8d7a17ada699c98b0d74ada6877760b903bbeae",
         "type": "github"
       },
       "original": {
@@ -175,34 +175,34 @@
     "lean-ui": {
       "flake": false,
       "locked": {
-        "lastModified": 1797509704,
-        "narHash": "sha256-J1/oZKqJTpndxgUREAr3IBf+Nh/XBx8J5PCUodA60QI=",
+        "lastModified": 1797723930,
+        "narHash": "sha256-JuMxg2Bp8DLgILpjmu5zI886bEqEcOqrU3SkGsaBs+U=",
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "54a8903e30ffbd7f9ba784cc4ce16b589d00aa05",
+        "rev": "781983149056f79fbe9303cf4623ee6210fde4f4",
         "type": "github"
       },
       "original": {
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "54a8903e30ffbd7f9ba784cc4ce16b589d00aa05",
+        "rev": "781983149056f79fbe9303cf4623ee6210fde4f4",
         "type": "github"
       }
     },
     "lean-ui_2": {
       "flake": false,
       "locked": {
-        "lastModified": 1797509704,
-        "narHash": "sha256-J1/oZKqJTpndxgUREAr3IBf+Nh/XBx8J5PCUodA60QI=",
+        "lastModified": 1797723930,
+        "narHash": "sha256-JuMxg2Bp8DLgILpjmu5zI886bEqEcOqrU3SkGsaBs+U=",
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "54a8903e30ffbd7f9ba784cc4ce16b589d00aa05",
+        "rev": "781983149056f79fbe9303cf4623ee6210fde4f4",
         "type": "github"
       },
       "original": {
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "54a8903e30ffbd7f9ba784cc4ce16b589d00aa05",
+        "rev": "781983149056f79fbe9303cf4623ee6210fde4f4",
         "type": "github"
       }
     },
@@ -215,17 +215,17 @@
         "nixpkgs-wpe": "nixpkgs-wpe"
       },
       "locked": {
-        "lastModified": 1797509704,
-        "narHash": "sha256-J1/oZKqJTpndxgUREAr3IBf+Nh/XBx8J5PCUodA60QI=",
+        "lastModified": 1797723930,
+        "narHash": "sha256-JuMxg2Bp8DLgILpjmu5zI886bEqEcOqrU3SkGsaBs+U=",
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "54a8903e30ffbd7f9ba784cc4ce16b589d00aa05",
+        "rev": "781983149056f79fbe9303cf4623ee6210fde4f4",
         "type": "github"
       },
       "original": {
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "54a8903e30ffbd7f9ba784cc4ce16b589d00aa05",
+        "rev": "781983149056f79fbe9303cf4623ee6210fde4f4",
         "type": "github"
       }
     },
@@ -239,17 +239,17 @@
         "nixpkgs-wpe": "nixpkgs-wpe_3"
       },
       "locked": {
-        "lastModified": 1797509704,
-        "narHash": "sha256-J1/oZKqJTpndxgUREAr3IBf+Nh/XBx8J5PCUodA60QI=",
+        "lastModified": 1797723930,
+        "narHash": "sha256-JuMxg2Bp8DLgILpjmu5zI886bEqEcOqrU3SkGsaBs+U=",
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "54a8903e30ffbd7f9ba784cc4ce16b589d00aa05",
+        "rev": "781983149056f79fbe9303cf4623ee6210fde4f4",
         "type": "github"
       },
       "original": {
         "owner": "Th0rgal",
         "repo": "lean-ui",
-        "rev": "54a8903e30ffbd7f9ba784cc4ce16b589d00aa05",
+        "rev": "781983149056f79fbe9303cf4623ee6210fde4f4",
         "type": "github"
       }
     },
@@ -261,11 +261,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797515275,
-        "narHash": "sha256-fehBgcXdvW7qjm+CcDaADFT7IAR1A0rhI9J6WpDELnk=",
+        "lastModified": 1797725161,
+        "narHash": "sha256-KAdiplTC/gv7JHcmRZq0vipsXQyXbUISc9G8vXE7qJ8=",
         "owner": "Th0rgal",
         "repo": "monolith",
-        "rev": "f0a253a861ee52d83f46901ab4e689c8d3d1d81d",
+        "rev": "73242493c431b5b1fba8331f6260503204d146a5",
         "type": "github"
       },
       "original": {
@@ -420,11 +420,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1797609430,
-        "narHash": "sha256-g5Vf8Pxui98ebKo2U9JvI0qH7AE/1/kVIsm3nPCs5vU=",
+        "lastModified": 1797727542,
+        "narHash": "sha256-pys89vGC9DnLLwXgLNFVYwIEaOH/gxf1H1o4aZ9RNoQ=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "4191efc7c520a5cdd2bd68eaf2d93010ebe33c82",
+        "rev": "e6cf6cff8168b6639a3e14c249d63e3501293e8b",
         "type": "github"
       },
       "original": {
@@ -656,11 +656,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797522798,
-        "narHash": "sha256-jcGciiV9M5Nbdu26fpA5CX6axyYTuvmuZC2gmqjBNII=",
+        "lastModified": 1797725120,
+        "narHash": "sha256-RDxZo7rluFUCZcQbw0Hyff7pun26LIMP2cp9zwEyyO4=",
         "owner": "Th0rgal",
         "repo": "scribe",
-        "rev": "2ead447e7632854b3ed527cd3fcf18120a3ee6a9",
+        "rev": "e7db5594eb28ad26f5831566355f844be4d0b91b",
         "type": "github"
       },
       "original": {
