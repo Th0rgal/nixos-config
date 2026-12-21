@@ -703,7 +703,34 @@ let
       fi
       args=(os "$verb" "$flake")
       [ -n "$host" ] && args+=(--hostname "$host")
-      nh "''${args[@]}" -- "''${overrides[@]}" "''${extra[@]}"
+      run_nh() {
+        nh "''${args[@]}" -- "''${overrides[@]}" "''${extra[@]}" "$@"
+      }
+      if [ "$local_only" = 1 ]; then
+        run_nh
+      else
+        # A remote store can reject an unsigned input already present here.
+        # Stream stderr, retaining only the failure classification. Require
+        # nh's build-stage error as well, so activation is never retried.
+        {
+          if run_nh 2>&1 >&3 | awk '
+            BEGIN { RS="[\r\n]" }
+            { printf "%s%s", $0, RT; fflush(); gsub(/\033\[[0-9;]*m/, "") }
+            /^error: cannot add path .*\/nix\/store\/.* because it lacks a signature by a trusted key/ { rejected=1 }
+            /^[[:space:]]*[0-9]+: Failed to build configuration/ { buildFailed=1 }
+            END { if (rejected && buildFailed) exit 42 }
+          ' >&2; then
+            result=(0 0)
+          else
+            result=("''${PIPESTATUS[@]}")
+          fi
+        } 3>&1
+        if (( result[0] != 0 )); then
+          if (( result[1] != 42 || result[0] >= 128 )); then exit "''${result[0]}"; fi
+          echo "rebuild: store rejected an input signature; retrying once with remote builders disabled" >&2
+          run_nh --option builders ""
+        fi
+      fi
       warn_stale_inputs
     '';
   };
