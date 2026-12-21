@@ -99,9 +99,9 @@ flake input); CI and forks evaluate against [`ci/inventory-stub`](ci/inventory-s
 
 The workstation module supports the `omarchnix.nixosModules.leanciBuilder`
 export. An older pin keeps the current Spark builder and OVH substituter.
-After updating the pin, `inventory.leanci.cacheKey` adds the verified
-`leanci-nix-cache-1` public key and the HTTPS cache at `https://nix.lean.ci`. Leave the key absent
-until a signed closure can be restored from the public origin.
+When `leanciBuilder` is present, `https://nix.lean.ci` is enabled by default
+with the verified `leanci-nix-cache-1` public key; `inventory.leanci.cacheKey`
+can override it or set `null` to opt out.
 
 For m2air only, `inventory.leanci.enableGateway = true` adds the gateway
 and `inventory.leanci.hostCA` supplies the verified SSH certificate authority.

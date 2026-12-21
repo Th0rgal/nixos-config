@@ -8,9 +8,11 @@
   ...
 }:
 let
+  defaultCacheKey = "leanci-nix-cache-1:unRQ3lEgZ1yNY/AkuLHIY+pRi1pRTnrV9us8PF+N9YQ=";
   secretPath = config.thomas.secrets.path;
   module = inputs.omarchnix.nixosModules.leanciBuilder or null;
   settings = inventory.leanci or { };
+  cacheKey = if settings ? cacheKey then settings.cacheKey else defaultCacheKey;
   gateway =
     module != null && config.networking.hostName == "m2air" && (settings.enableGateway or false);
 in
@@ -35,7 +37,7 @@ in
   config = lib.mkMerge [
     (lib.optionalAttrs (module != null) {
       omarchnix.leanciBuilder = {
-        cacheKey = settings.cacheKey or null;
+        inherit cacheKey;
         enable = gateway;
       }
       // lib.optionalAttrs (settings.enableGateway or false) {

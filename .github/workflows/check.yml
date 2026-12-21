@@ -53,7 +53,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            hosts: m2air m2air-stock vm
+            hosts: m2air m2air-stock razr vm
           - arch: x86_64
             hosts: vm-x86_64
     runs-on: >-

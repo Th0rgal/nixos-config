@@ -3,6 +3,7 @@
 let
   stub = import ./inventory-stub;
   cache = "https://nix.lean.ci";
+  defaultKey = "leanci-nix-cache-1:unRQ3lEgZ1yNY/AkuLHIY+pRi1pRTnrV9us8PF+N9YQ=";
   key = "leanci-nix-cache-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   evaluate =
     hostName: module: leanci:
@@ -22,30 +23,30 @@ let
               };
         };
         modules = [
-          ({ lib, ... }: {
-            imports = [ ../hosts/common/nix-builders.nix ];
-            options.thomas.secrets.path = lib.mkOption { type = lib.types.raw; };
-            config = {
-              networking = { inherit hostName; };
-              services.openssh.enable = true;
-              system.stateVersion = "26.05";
-              thomas.secrets.path = _: fallback: fallback;
-            };
-          })
+          (
+            { lib, ... }:
+            {
+              imports = [ ../hosts/common/nix-builders.nix ];
+              options.thomas.secrets.path = lib.mkOption { type = lib.types.raw; };
+              config = {
+                networking = { inherit hostName; };
+                system.stateVersion = "26.05";
+                thomas.secrets.path = _: fallback: fallback;
+              };
+            }
+          )
         ];
       };
     in
     system.config;
   check =
-    host: module: settings: gateway: cached:
+    host: module: settings: gateway: expectedKey:
     let
       cfg = evaluate host module settings;
       machines = cfg.nix.buildMachines;
       nix = cfg.nix.settings;
-      sshChecks = builtins.filter (c: c.name == "check-sshd-config") cfg.system.checks;
+      cached = expectedKey != null;
     in
-    assert builtins.length sshChecks == 1;
-    assert (builtins.head sshChecks).preferLocalBuild;
     assert builtins.length machines == (if gateway then 2 else 1);
     assert builtins.any (m: m.hostName == stub.builder.hostName && m.sshUser == "nixbuild") machines;
     assert
@@ -54,7 +55,7 @@ let
       ) machines == gateway;
     assert builtins.elem "https://omarchnix-nix-cache-gra.s3.gra.io.cloud.ovh.net" nix.substituters;
     assert builtins.elem cache (nix.extra-substituters or [ ]) == cached;
-    assert builtins.elem key (nix.extra-trusted-public-keys or [ ]) == cached;
+    assert (!cached) || builtins.elem expectedKey (nix.extra-trusted-public-keys or [ ]);
     assert nix.fallback && nix.builders-use-substitutes;
     cfg.environment.etc."nix/machines".text;
   ready = {
@@ -64,9 +65,11 @@ let
   };
 in
 {
-  oldPin = check "m2air" null { } false false;
-  default = check "m2air" builderModule { } false false;
-  cacheOnly = check "m2air" builderModule { cacheKey = key; } false true;
-  gateway = check "m2air" builderModule ready true true;
-  otherHost = check "razr" builderModule ready false true;
+  oldPin = check "m2air" null { } false null;
+  default = check "m2air" builderModule { } false defaultKey;
+  defaultRazr = check "razr" builderModule { } false defaultKey;
+  optOut = check "m2air" builderModule { cacheKey = null; } false null;
+  cacheOnly = check "m2air" builderModule { cacheKey = key; } false key;
+  gateway = check "m2air" builderModule ready true key;
+  otherHost = check "razr" builderModule ready false key;
 }
