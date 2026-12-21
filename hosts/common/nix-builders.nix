@@ -17,6 +17,19 @@ in
 {
   imports = lib.optional (module != null) module;
 
+  # Nixpkgs generates sshd.conf-final locally. A previously imported copy
+  # may have no signature the remote store accepts. Run the inexpensive
+  # validation beside its input, preserving the upstream command and flags.
+  options.system.checks = lib.mkOption {
+    apply = map (
+      check:
+      if check.name == "check-sshd-config" then
+        check.overrideAttrs (_: { preferLocalBuild = true; })
+      else
+        check
+    );
+  };
+
   config = lib.mkMerge [
     (lib.optionalAttrs (module != null) {
       omarchnix.leanciBuilder = {

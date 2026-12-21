@@ -107,6 +107,12 @@ jobs:
             extra-trusted-public-keys = ${{ vars.NIX_EXTRA_PUBLIC_KEY }}
         run: |
           for host in ${{ matrix.hosts }}; do
+            if [[ "$host" == m2air ]]; then
+              nix eval --no-write-lock-file --override-input inventory path:./ci/inventory-stub \
+                ".#nixosConfigurations.$host.config.system.checks" \
+                --apply 'checks: let ssh = builtins.filter (c: c.name == "check-sshd-config") checks;
+                  in assert builtins.length ssh == 1; assert (builtins.head ssh).preferLocalBuild; true'
+            fi
             targets=(toplevel)
             case "$host" in vm|vm-x86_64) targets+=(vm) ;; esac
             for target in "${targets[@]}"; do

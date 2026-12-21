@@ -27,6 +27,7 @@ let
             options.thomas.secrets.path = lib.mkOption { type = lib.types.raw; };
             config = {
               networking = { inherit hostName; };
+              services.openssh.enable = true;
               system.stateVersion = "26.05";
               thomas.secrets.path = _: fallback: fallback;
             };
@@ -41,7 +42,10 @@ let
       cfg = evaluate host module settings;
       machines = cfg.nix.buildMachines;
       nix = cfg.nix.settings;
+      sshChecks = builtins.filter (c: c.name == "check-sshd-config") cfg.system.checks;
     in
+    assert builtins.length sshChecks == 1;
+    assert (builtins.head sshChecks).preferLocalBuild;
     assert builtins.length machines == (if gateway then 2 else 1);
     assert builtins.any (m: m.hostName == stub.builder.hostName && m.sshUser == "nixbuild") machines;
     assert
