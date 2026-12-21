@@ -115,6 +115,13 @@ gateway to retain only Spark and keep the cache. Other workstations keep direct 
 inventory fixture. Pass a nixpkgs path and the Omarchnix builder module path.
 The fixture keys never belong in the production inventory.
 
+The workstation prefers local execution for the small OpenSSH configuration
+check. If a builder rejects an unsigned store input during a build, `rebuild`
+retries the build once with remote builders disabled, using the same inputs.
+It preserves signature requirements and does not repeat lock updates.
+Use `rebuild --local` to skip the first remote attempt. Raw `nh` and
+`nix build` commands do not use this retry.
+
 ### Day-long SSH sessions
 
 Run `fleet-ssh open HOST` with a fleet alias and touch the hardware key when

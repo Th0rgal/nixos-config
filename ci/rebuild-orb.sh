@@ -64,3 +64,33 @@ cp original om/flake.lock
 bash -euo pipefail rebuild build --bump-orb
 [[ $(grep -c "^github:Th0rgal/orb/" args) == 1 ]]
 grep -Fx "github:Th0rgal/orb/$REV" args
+
+# A remote signature refusal is recoverable only at the build stage.
+cat >bin/nh <<'NH'
+#!/usr/bin/env bash
+set -eu
+printf -v line '%q ' "$@"
+echo "${line% }" >>calls
+if [[ $(wc -l <calls) == 2 && $MODE == recover ]]; then exit 0; fi
+if [[ $MODE != other ]]; then
+  printf "error: cannot add path '\033[1m/nix/store/abc-input\033[0m' because it lacks a signature by a trusted key\n" >&2
+fi
+if [[ $MODE != activation ]]; then echo "  0: Failed to build configuration" >&2; fi
+exit 17
+NH
+for MODE in recover twice other activation local; do
+  export MODE
+  : >calls
+  args=(switch --locked --no-check --host m2air)
+  if [[ $MODE == local ]]; then args+=(--local); fi
+  rc=0
+  bash -euo pipefail rebuild "${args[@]}" -- --cores 3 || rc=$?
+  case $MODE in
+    recover|twice)
+      [[ $(wc -l <calls) == 2 ]]
+      [[ $(tail -1 calls) == "$(head -1 calls) --option builders ''" ]]
+      if [[ $MODE == recover ]]; then [[ $rc == 0 ]]; else [[ $rc == 17 ]]; fi
+      ;;
+    *) [[ $(wc -l <calls) == 1 && $rc == 17 ]] ;;
+  esac
+done
