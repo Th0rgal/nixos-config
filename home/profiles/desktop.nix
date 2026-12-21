@@ -76,6 +76,10 @@ in
     enable = true;
     package = inputs.fuji-bridge.packages.${pkgs.stdenv.hostPlatform.system}.fuji-bridge;
     photosDir = "${config.home.homeDirectory}/Pictures/fuji";
+    b2 = {
+      enable = true;
+      remote = "b2:th0rgal-archives/pictures/fuji";
+    };
   };
 
   programs.folio-photos = {

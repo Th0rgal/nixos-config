@@ -122,11 +122,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797842282,
-        "narHash": "sha256-NCaWhyrtLvt0rq4rg0/IoAn3J17EH/C390c2Kc04I4s=",
+        "lastModified": 1797855883,
+        "narHash": "sha256-Z5xQ49JPI02XaTff8Sx8TS8WaLHnCZj5cctECPabOLM=",
         "owner": "Th0rgal",
         "repo": "fuji-bridge",
-        "rev": "d8edfdf48e0551eb775d24746b3392aa8f521dd0",
+        "rev": "4421174421e61c0b7d798df8687d5af15c2ed84c",
         "type": "github"
       },
       "original": {
