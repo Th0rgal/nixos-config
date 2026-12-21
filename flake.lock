@@ -101,11 +101,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797724579,
-        "narHash": "sha256-P7BcXUNNeaaNleLlGXlUI81NbrhRQ9hckVTHotKoK9o=",
+        "lastModified": 1797868652,
+        "narHash": "sha256-vwzbIyVK0S1mvKuuKTGZrtOFQ7SSfvbTFOVkdu3aPWE=",
         "owner": "Th0rgal",
         "repo": "folio-photos",
-        "rev": "876617fc84185f15a8296bf2fb93201688e6f693",
+        "rev": "a4ab4621f4b98041fba1ea10e755a39d15289995",
         "type": "github"
       },
       "original": {
@@ -122,11 +122,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797855883,
-        "narHash": "sha256-Z5xQ49JPI02XaTff8Sx8TS8WaLHnCZj5cctECPabOLM=",
+        "lastModified": 1797868639,
+        "narHash": "sha256-Fn+h9rQDChgUnWWtlulbpJI0RjHYbml72BCAbQShlpw=",
         "owner": "Th0rgal",
         "repo": "fuji-bridge",
-        "rev": "4421174421e61c0b7d798df8687d5af15c2ed84c",
+        "rev": "40fe70bfe11325e9067d80ae2d77f7aa9441ee50",
         "type": "github"
       },
       "original": {
