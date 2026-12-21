@@ -24,7 +24,9 @@ in
     apply = map (
       check:
       if check.name == "check-sshd-config" then
-        check.overrideAttrs (_: { preferLocalBuild = true; })
+        check.overrideAttrs (_: {
+          preferLocalBuild = true;
+        })
       else
         check
     );
