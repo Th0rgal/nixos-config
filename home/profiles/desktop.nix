@@ -226,7 +226,6 @@ in
         "claude"
         "codex"
       ];
-      orbSync.enable = false;
     };
 
     theme = {
@@ -244,8 +243,6 @@ in
 
     shell = {
       inherit (user) elsewhenCities;
-      disabledPlugins = [ "omarchy.agents" ];
-      purgedPluginIds = [ "omarchy.agents" ];
       trayWidgetIds = [
         "omarchy.monitor"
         "omarchy.bluetooth"
