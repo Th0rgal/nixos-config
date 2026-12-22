@@ -97,6 +97,11 @@
           modules = [ ./hosts/vm ];
         };
 
+      powerTest =
+        experiments:
+        m2air.extendModules {
+          modules = [ { omarchnix.hardware.m2air.experiments = experiments; } ];
+        };
       m2air = mkPersonalHost {
         platform = "m2air-aurora";
         modules = [
@@ -109,6 +114,13 @@
       nixosConfigurations = {
         # MacBook Air M2 daily driver with Aurora SEP, Touch ID (fprintd), FIDO2 (aurora-fido) & Orb Touch ID signer
         inherit m2air;
+        # Build manually. Do not add experimental kernels to the normal boot closure.
+        m2air-normal-ticks = powerTest { normalTicks = true; };
+        m2air-lazy-rcu = powerTest { lazyRcu = true; };
+        m2air-lazy-normal = powerTest {
+          normalTicks = true;
+          lazyRcu = true;
+        };
 
         # Alias kept for existing `--flake .#m2air-aurora` invocations.
         m2air-aurora = m2air;

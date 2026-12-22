@@ -62,6 +62,7 @@ in
       };
     };
     hardware.m2air = {
+      telemetry.enable = true;
       enable = true;
       chargeControlEndThreshold = 90;
       chargeControlStartThreshold = null;
