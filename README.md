@@ -122,6 +122,40 @@ It preserves signature requirements and does not repeat lock updates.
 Use `rebuild --local` to skip the first remote attempt. Raw `nh` and
 `nix build` commands do not use this retry.
 
+Use `rebuild --diagnose` for configured builder endpoints and slots, or
+`rebuild --cache-status` for cache reachability. Neither rents a worker.
+`rebuild build --remote` sets zero local job slots and suppresses the local
+signature retry. Nix can still execute derivations marked preferLocalBuild.
+A user builders override can include `@/etc/nix/machines` to retain Spark.
+
+### Build monitoring
+
+`rebuild` uses the Rom monitor embedded in nh when stdout and stderr are
+terminals. Redirected builds use plain output. Use `--plain` or `--rom` before
+the Nix argument separator to override detection. Add `--verbose` for nh
+diagnostics. The dry run uses Nix directly.
+The monitor relays stderr through a pseudo-terminal so Rom keeps redrawing
+while the retry detector checks failures. Nix missing-path queries (10113)
+stay in the raw recording. Their unsupported-event notice is omitted from
+the display and replay.
+
+- `rebuild build` builds without switching.
+- `rebuild --logs` lists completed Rom recordings, including action and exit code.
+- `rebuild --replay` renders the latest recording immediately without running Nix.
+  To inspect an older recording, run `jq -r '.line' FILE | rom`. Replay shows
+  build events only. Timings reflect replay speed. A failed build can also
+  return a failure during replay.
+- For stock NixOS rebuilds, use
+  `(set -o pipefail; nixos-rebuild build --flake .#m2air --log-format internal-json 2>&1 | rom)`
+  in Bash. This bypasses the local checkout overrides and automatic retry.
+
+Rom recordings may contain sensitive build output. Each monitored attempt
+gets a private file under `$XDG_STATE_HOME/rebuild` (default
+`~/.local/state/rebuild`). Rotation keeps the newest 20 completed attempts
+within 100 MiB. Active writes can exceed this limit. Interrupted builds can
+leave hidden `.running-*` files. Explicit `NH_ROM_LOG` paths are unmanaged.
+Use `--plain` to skip recording.
+
 ### Day-long SSH sessions
 
 Run `fleet-ssh open HOST` with a fleet alias and touch the hardware key when

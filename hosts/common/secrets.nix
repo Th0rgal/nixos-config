@@ -63,6 +63,9 @@ in
         gnupg.sshKeyPaths = [ ];
 
         secrets = lib.mkMerge [
+          (lib.mkIf (has "nix_builder_leanci_key") {
+            nix_builder_leanci_key.mode = "0400";
+          })
           (lib.mkIf (has "nix_builder_spark_key") {
             nix_builder_spark_key = {
               mode = "0400";
