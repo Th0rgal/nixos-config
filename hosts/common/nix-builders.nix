@@ -12,7 +12,7 @@ let
   secretPath = config.thomas.secrets.path;
   module = inputs.omarchnix.nixosModules.leanciBuilder or null;
   settings = inventory.leanci or { };
-  cacheKey = if settings ? cacheKey then settings.cacheKey else defaultCacheKey;
+  cacheKey = settings.cacheKey or defaultCacheKey;
   gateway =
     module != null && config.networking.hostName == "m2air" && (settings.enableGateway or false);
 in
