@@ -12,6 +12,8 @@ let
   secretPath = config.thomas.secrets.path;
   module = inputs.omarchnix.nixosModules.leanciBuilder or null;
   settings = inventory.leanci or { };
+  # The Asahi profile already provides the signed OVH cache.
+  asahiCache = (config.omarchnix.enable or false) && (config.omarchnix.profile or "") == "asahi";
   cacheKey = settings.cacheKey or defaultCacheKey;
   gateway =
     module != null && config.networking.hostName == "m2air" && (settings.enableGateway or false);
@@ -70,10 +72,10 @@ in
           }
         ];
         settings = {
-          substituters = [ "https://omarchnix-nix-cache-gra.s3.gra.io.cloud.ovh.net" ];
-          trusted-public-keys = [
-            "omarchnix-nix-cache-1:M8fGRfL4iXCG5onJ3hXe9c3/snMFHYOKSVCp/2cM7Fg="
-          ];
+          substituters = lib.optional (!asahiCache) "https://omarchnix-nix-cache-gra.s3.gra.io.cloud.ovh.net";
+          trusted-public-keys = lib.optional (
+            !asahiCache
+          ) "omarchnix-nix-cache-1:M8fGRfL4iXCG5onJ3hXe9c3/snMFHYOKSVCp/2cM7Fg=";
           builders-use-substitutes = true;
           connect-timeout = 15;
           fallback = true;

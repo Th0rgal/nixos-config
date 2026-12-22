@@ -32,6 +32,8 @@ let
       config.nix.package
       pkgs.git
       pkgs.jq
+      pkgs.rom
+      pkgs.python3
       pkgs.gawk
       pkgs.openssh
       pkgs.util-linux
@@ -44,8 +46,11 @@ let
       scribe="''${REBUILD_SCRIBE:-/home/${user.username}/work/scribe}"
       monolith="''${REBUILD_MONOLITH:-/home/${user.username}/work/kvaesitso}"
       orb="''${REBUILD_ORB:-/home/${user.username}/work/orb}"
+      logs="''${XDG_STATE_HOME:-$HOME/.local/state}/rebuild"
+      nh_flags=()
       verb=switch
       local_only=0
+      remote_only=0
       locked=0
       bump_orb=0
       local_orb=0
@@ -59,10 +64,15 @@ let
 
       usage() {
         printf '%s\n' \
-          "usage: rebuild [switch|boot|test|build|build-vm|dry] [--host NAME] [--local] [--locked] [--pull] [--update [all|INPUT...]] [--no-check] [--bump-orb] [--local-orb] [-- nix-args...]" \
+          "usage: rebuild [switch|boot|test|build|build-vm|dry] [--rom|--plain] [--verbose] [--host NAME] [--local|--remote] [--locked] [--pull] [--update [all|INPUT...]] [--no-check] [--bump-orb] [--local-orb] [-- nix-args...]" \
           "" \
           "  switch|boot|test|build|build-vm|dry   nh os action (default: switch)" \
+          "  --plain | --rom                      disable or force Rom (automatic in terminals)" \
+          "  --verbose                            increase nh verbosity" \
+          "  --logs | --replay                    list recordings or replay the latest attempt" \
           "  --host NAME                           target nixosConfiguration hostname" \
+          "  --diagnose | --cache-status           show configured builders or check signed cache reachability" \
+          "  --remote                              set local job slots to zero, without local retry" \
           "  --local                               skip remote builders (--option builders \"\")" \
           "  --locked                              ignore local checkouts, build exact flake.lock" \
           "  --pull                                opt-in: git pull --rebase --autostash stale local checkouts before rebuilding" \
@@ -78,6 +88,45 @@ let
           dry) verb=dry ;;
           --host) host="$2"; shift ;;
           --local) local_only=1 ;;
+          --remote) remote_only=1 ;;
+          --diagnose)
+            echo "Configured builders (not a connectivity test)"
+            nix config show builders | tr ';' '\n' | while read -r entry; do
+              if [[ $entry == @* ]]; then
+                awk 'NF && $1 !~ /^#/ {print $1, $2, "slots=" $4, "speed=" $5}' "''${entry#@}"
+              else
+                echo "$entry" | awk 'NF {print $1, $2, "slots=" $4, "speed=" $5}'
+              fi
+            done
+            exec nix config show substituters ;;
+          --cache-status)
+            result=0
+            for cache in https://nix.lean.ci https://cache.nixos.org https://omarchnix-nix-cache-gra.s3.gra.io.cloud.ovh.net; do
+              if timeout 10 nix store info --store "$cache" --json >/dev/null; then
+                echo "$cache reachable"
+              else
+                echo "$cache unavailable" >&2
+                result=1
+              fi
+            done
+            exit "$result" ;;
+          --plain) export NH_ROM=0 ;;
+          --rom) export NH_ROM=1 ;;
+          --verbose) nh_flags+=(-v) ;;
+          --logs|--replay)
+            shopt -s nullglob
+            history=("$logs"/attempt-*.jsonl)
+            if (( ! ''${#history[@]} )); then
+              echo "rebuild: no recorded builds in $logs" >&2
+              exit 1
+            fi
+            if [[ $1 == --logs ]]; then
+              ls -lht -- "''${history[@]}"
+            else
+              jq -r '.line | select((try (ltrimstr("@nix ") | fromjson | .action == "start" and .type == 10113) catch false) | not)' "''${history[-1]}" | rom
+            fi
+            exit 0 ;;
+
           --locked) locked=1 ;;
           --pull) do_pull=1 ;;
           --update)
@@ -113,6 +162,10 @@ let
         exit 2
       fi
 
+      if [ "$remote_only" = 1 ]; then
+        if [ "$local_only" = 1 ]; then echo "Choose --remote or --local" >&2; exit 2; fi
+        extra+=(--max-jobs 0)
+      fi
       if [ "$local_only" = 1 ]; then
         echo "rebuild: building locally (remote builders disabled)" >&2
         extra+=(--option builders "")
@@ -703,33 +756,53 @@ let
       fi
       args=(os "$verb" "$flake")
       [ -n "$host" ] && args+=(--hostname "$host")
-      run_nh() {
-        nh "''${args[@]}" -- "''${overrides[@]}" "''${extra[@]}" "$@"
-      }
-      if [ "$local_only" = 1 ]; then
-        run_nh
-      else
-        # A remote store can reject an unsigned input already present here.
-        # Stream stderr, retaining only the failure classification. Require
-        # nh's build-stage error as well, so activation is never retried.
-        {
-          if run_nh 2>&1 >&3 | awk '
-            BEGIN { RS="[\r\n]" }
-            { printf "%s%s", $0, RT; fflush(); gsub(/\033\[[0-9;]*m/, "") }
-            /^error: cannot add path .*\/nix\/store\/.* because it lacks a signature by a trusted key/ { rejected=1 }
-            /^[[:space:]]*[0-9]+: Failed to build configuration/ { buildFailed=1 }
-            END { if (rejected && buildFailed) exit 42 }
-          ' >&2; then
-            result=(0 0)
-          else
-            result=("''${PIPESTATUS[@]}")
+      args+=("''${nh_flags[@]}")
+      # nh normally detects the terminal itself. Decide before piping stderr.
+      if [[ -z ''${NH_ROM:-} ]]; then
+        if [[ -t 1 && -t 2 ]]; then export NH_ROM=1; else export NH_ROM=0; fi
+      fi
+      # Keep completed attempts only, newest first. Never rotate user-supplied logs.
+      rotate_logs() (
+        shopt -s nullglob
+        files=("$logs"/attempt-*.jsonl)
+        total=0
+        for ((i=''${#files[@]}-1; i>=0; i--)); do
+          file="''${files[i]}"
+          size=$(stat -c %s -- "$file") || continue
+          total=$((total + size))
+          if (( ''${#files[@]} - i > 20 || total > 104857600 )); then
+            rm -f -- "$file"
           fi
-        } 3>&1
-        if (( result[0] != 0 )); then
-          if (( result[1] != 42 || result[0] >= 128 )); then exit "''${result[0]}"; fi
-          echo "rebuild: store rejected an input signature; retrying once with remote builders disabled" >&2
-          run_nh --option builders ""
+        done
+      )
+      run_nh() (
+        local log="" rc=0
+        if [[ $NH_ROM =~ ^(1|true|yes|on)$ && -z ''${NH_ROM_LOG:-} ]]; then
+          if (umask 077; mkdir -p "$logs") && log=$(mktemp "$logs/.running-XXXXXXXX"); then
+            export NH_ROM_LOG="$log"
+          else
+            echo "rebuild: cannot record build in $logs" >&2
+          fi
         fi
+        REBUILD_ATTEMPT_LOG="$log" python3 ${./rebuild-monitor.py} "$marker" nh "''${args[@]}" -- "''${overrides[@]}" "''${extra[@]}" "$@" || rc=$?
+        if [[ -n $log ]]; then
+          if [[ -s $log ]]; then
+            mv -- "$log" "$logs/attempt-$(date -u +%Y%m%dT%H%M%S.%N)-$verb-rc$rc.jsonl" && rotate_logs || echo "rebuild: recording cleanup failed" >&2
+          else
+            rm -f -- "$log" || true
+          fi
+        fi
+        exit "$rc"
+      )
+      marker=$(mktemp)
+      trap 'rm -f -- "$marker"' EXIT
+      if run_nh; then
+        :
+      else
+        rc=$?
+        if [[ $local_only == 1 || $remote_only == 1 || ! -s $marker ]]; then exit "$rc"; fi
+        echo "rebuild: store rejected an input signature; retrying once with remote builders disabled" >&2
+        run_nh --option builders ""
       fi
       warn_stale_inputs
     '';
@@ -775,6 +848,7 @@ in
 
   environment.systemPackages = [
     rebuild
+    pkgs.rom
     deploy-razr
   ];
 }
