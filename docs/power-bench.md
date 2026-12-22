@@ -81,3 +81,49 @@ ORB_DEBUG=1 ORB_DEBUG_FPS=1 orb                 # also enables WEBKIT_SHOW_FPS=1
 
 Paste `m2air-bench report` and `./macos-bench.sh report` output here after each round,
 with the date and the kernel or macOS version.
+
+## Continuous observations and experiments
+
+The M2 configuration starts the Omarchnix per-user sampler after activation.
+Run `m2air-power report --since 7d`, `m2air-power dashboard --open` and
+`omarchnix-m2-profile status`. Store diagnostic snapshots outside Git.
+For a temporary stop use `systemctl --user stop m2air-telemetry`.
+A login refreshes the shell environment after switching. The preview
+collector, if installed during development, yields to the system unit.
+
+Use the SMC system rail for both AC and battery. Compare it to the battery
+energy drop only during stable discharge. Report display state, profile,
+temperature, workload, build activity, coverage, sample count and variance.
+Treat Heatpipe Power as a rail and voluntary switches as proxies, never
+direct energy attribution or a count of physical wakeups. Use the private
+sampler for unattended collection. Interactive debugging tools can capture
+additional process context. Do not share raw diagnostic files.
+
+For a fixed task-local affinity comparison run from this checkout:
+
+```bash
+python3 scripts/m2air-placement.py --rounds 3 --events 180000
+```
+
+The masks restrict a low-priority four-thread workload to 4E, 4E+1P
+or 4E+4P. Other tasks keep their normal placement. This is not a physical
+core-offlining test. Compare total Wh for equal completed work, latency and
+throughput. Repeat when the system is otherwise idle. Avoid switching
+profiles or connecting power during a trial.
+
+Build opt-in variants without changing the bootloader:
+
+```bash
+for variant in m2air m2air-normal-ticks m2air-lazy-rcu m2air-lazy-normal; do
+  nix build --no-link --print-out-paths ".#nixosConfigurations.$variant.config.system.build.toplevel"
+done
+```
+
+Keep a known-good boot generation. Test one change per boot in a maintenance
+window. Record each boot ID, kernel store path, effective tick mask and RCU
+configuration. Compare unchanged workload, screen, AC and network conditions.
+The normal tick experiment reuses the same kernel binary, so compare those
+generations by system path. Test voluntary suspend only after saving work.
+Keep freeze as the default. Check Aurora issue 7130 before any deep sleep
+experiment, especially with a USB-C display and power attached. Document
+failures, boot IDs and external device state before any upstream report.

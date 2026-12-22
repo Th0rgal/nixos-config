@@ -7,7 +7,8 @@ nix eval --impure --raw --expr '
   let m = import ./hosts/common/thomas-user.nix {
     config = {}; lib = {}; inventory.user.username = "test";
     pkgs.writeShellApplication = x: x;
-  }; in (builtins.head m.environment.systemPackages).text' >"$tmp/rebuild"
+  }; in builtins.replaceStrings [ (builtins.unsafeDiscardStringContext "${./hosts/common/rebuild-monitor.py}") ]
+    [ (toString ./hosts/common/rebuild-monitor.py) ] (builtins.head m.environment.systemPackages).text' >"$tmp/rebuild"
 cd "$tmp"
 export XDG_STATE_HOME="$tmp/state"
 unset NH_ROM NH_ROM_LOG NH_NOM
