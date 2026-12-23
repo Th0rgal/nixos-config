@@ -47,6 +47,9 @@ let
       monolith="''${REBUILD_MONOLITH:-/home/${user.username}/work/kvaesitso}"
       orb="''${REBUILD_ORB:-/home/${user.username}/work/orb}"
       logs="''${XDG_STATE_HOME:-$HOME/.local/state}/rebuild"
+      monitor=${./rebuild-monitor.py}
+      export REBUILD_STATE="$logs/builders.json" REBUILD_REMOTE_ONLY=0
+      export REBUILD_SPARK_HOST="${inventory.builder.hostName or ""}"
       nh_flags=()
       verb=switch
       local_only=0
@@ -71,8 +74,9 @@ let
           "  --verbose                            increase nh verbosity" \
           "  --logs | --replay                    list recordings or replay the latest attempt" \
           "  --host NAME                           target nixosConfiguration hostname" \
-          "  --diagnose | --cache-status           show configured builders or check signed cache reachability" \
-          "  --remote                              set local job slots to zero, without local retry" \
+          "  --diagnose                            build a small derivation on each remote builder and report failures" \
+          "  --builders | --cache-status           list the builders and their cooldowns, or check cache reachability" \
+          "  --remote                              build on remote builders only, never on this machine" \
           "  --local                               skip remote builders (--option builders \"\")" \
           "  --locked                              ignore local checkouts, build exact flake.lock" \
           "  --pull                                opt-in: git pull --rebase --autostash stale local checkouts before rebuilding" \
@@ -90,14 +94,10 @@ let
           --local) local_only=1 ;;
           --remote) remote_only=1 ;;
           --diagnose)
-            echo "Configured builders (not a connectivity test)"
-            nix config show builders | tr ';' '\n' | while read -r entry; do
-              if [[ $entry == @* ]]; then
-                awk 'NF && $1 !~ /^#/ {print $1, $2, "slots=" $4, "speed=" $5}' "''${entry#@}"
-              else
-                echo "$entry" | awk 'NF {print $1, $2, "slots=" $4, "speed=" $5}'
-              fi
-            done
+            echo "Builds a small derivation on each builder. Lean CI may have to start a worker, which uses credits."
+            exec python3 "$monitor" diagnose ;;
+          --builders)
+            python3 "$monitor" list
             exec nix config show substituters ;;
           --cache-status)
             result=0
@@ -164,6 +164,7 @@ let
 
       if [ "$remote_only" = 1 ]; then
         if [ "$local_only" = 1 ]; then echo "Choose --remote or --local" >&2; exit 2; fi
+        REBUILD_REMOTE_ONLY=1
         extra+=(--max-jobs 0)
       fi
       if [ "$local_only" = 1 ]; then
@@ -784,7 +785,7 @@ let
             echo "rebuild: cannot record build in $logs" >&2
           fi
         fi
-        REBUILD_ATTEMPT_LOG="$log" python3 ${./rebuild-monitor.py} "$marker" nh "''${args[@]}" -- "''${overrides[@]}" "''${extra[@]}" "$@" || rc=$?
+        REBUILD_ATTEMPT_LOG="$log" python3 "$monitor" run "$marker" nh "''${args[@]}" -- "''${overrides[@]}" "''${extra[@]}" "$@" || rc=$?
         if [[ -n $log ]]; then
           if [[ -s $log ]]; then
             mv -- "$log" "$logs/attempt-$(date -u +%Y%m%dT%H%M%S.%N)-$verb-rc$rc.jsonl" && rotate_logs || echo "rebuild: recording cleanup failed" >&2
@@ -796,14 +797,28 @@ let
       )
       marker=$(mktemp)
       trap 'rm -f -- "$marker"' EXIT
-      if run_nh; then
-        :
-      else
-        rc=$?
-        if [[ $local_only == 1 || $remote_only == 1 || ! -s $marker ]]; then exit "$rc"; fi
-        echo "rebuild: store rejected an input signature; retrying once with remote builders disabled" >&2
-        run_nh --option builders ""
-      fi
+      # Lean CI and Spark, then without the builder that failed, then this machine alone.
+      # Finished builds are kept, so another attempt only repeats what is missing.
+      failed=()
+      while :; do
+        : >"$marker"
+        selection=()
+        if [[ $local_only == 0 ]]; then
+          chosen=$(python3 "$monitor" plan "''${failed[@]}")
+          if [[ $chosen != default ]]; then selection=(--option builders "$chosen"); fi
+        fi
+        rc=0
+        run_nh "''${selection[@]}" || rc=$?
+        if [[ $local_only == 1 ]]; then break; fi
+        culprit=$(python3 "$monitor" failed "$marker" | head -n 1)
+        if [[ $rc == 0 || -z $culprit || -z $chosen ]]; then break; fi
+        failed+=("$culprit")
+        if [[ $remote_only == 1 && -z $(python3 "$monitor" plan "''${failed[@]}" 2>/dev/null) ]]; then
+          echo "rebuild: no builder is left, and --remote allows no local build" >&2
+          break
+        fi
+      done
+      if [[ $rc != 0 ]]; then exit "$rc"; fi
       warn_stale_inputs
     '';
   };

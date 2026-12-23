@@ -4,6 +4,7 @@
   config,
   inputs,
   lib,
+  pkgs,
   inventory,
   ...
 }:
@@ -17,6 +18,29 @@ let
   cacheKey = settings.cacheKey or defaultCacheKey;
   gateway =
     module != null && config.networking.hostName == "m2air" && (settings.enableGateway or false);
+  signingKey = secretPath "nix_signing_key" "/etc/nix/signing-key.sec";
+  nix = lib.getExe' config.nix.package "nix";
+
+  # Nix signs what it builds here, but not what a remote builder returns. The next builder
+  # would then refuse that path as an input. Sign it on arrival: this store already accepted it.
+  # A failure here must not fail the build.
+  signOutputs = pkgs.writeShellScript "nix-sign-outputs" ''
+    set -f
+    [ -r ${signingKey} ] || exit 0
+    # shellcheck disable=SC2086
+    ${nix} --extra-experimental-features nix-command store sign --key-file ${signingKey} $OUT_PATHS ||
+      echo "could not sign $OUT_PATHS" >&2
+    exit 0
+  '';
+  signOlderOutputs = pkgs.writeShellScript "nix-sign-older-outputs" ''
+    set -euo pipefail
+    [ -r ${signingKey} ] || exit 0
+    export NIX_CONFIG='extra-experimental-features = nix-command'
+    ${nix} path-info --all --json --json-format 1 |
+      ${lib.getExe pkgs.jq} -r 'to_entries[] | select(.value != null and .value.ca == null and (.value.signatures // []) == []) | .key' |
+      ${pkgs.findutils}/bin/xargs -r -n 200 ${nix} store sign --key-file ${signingKey}
+    touch "$STATE_DIRECTORY/done"
+  '';
 in
 {
   imports = lib.optional (module != null) module;
@@ -84,7 +108,22 @@ in
             "root"
             "@wheel"
           ];
-          secret-key-files = [ (secretPath "nix_signing_key" "/etc/nix/signing-key.sec") ];
+          secret-key-files = [ signingKey ];
+          post-build-hook = signOutputs;
+        };
+      };
+      # Once: outputs that arrived before the hook existed.
+      systemd.services.nix-sign-older-outputs = {
+        description = "Sign remotely built store paths that have no signature";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "nix-daemon.socket" ];
+        unitConfig.ConditionPathExists = "!/var/lib/nix-sign-older-outputs/done";
+        serviceConfig = {
+          Type = "exec"; # do not hold up activation while it reads the whole store
+          StateDirectory = "nix-sign-older-outputs";
+          Nice = 19;
+          IOSchedulingClass = "idle";
+          ExecStart = signOlderOutputs;
         };
       };
       programs.ssh = {

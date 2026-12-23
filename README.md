@@ -116,16 +116,25 @@ inventory fixture. Pass a nixpkgs path and the Omarchnix builder module path.
 The fixture keys never belong in the production inventory.
 
 The workstation prefers local execution for the small OpenSSH configuration
-check. If a builder rejects an unsigned store input during a build, `rebuild`
-retries the build once with remote builders disabled, using the same inputs.
-It preserves signature requirements and does not repeat lock updates.
-Use `rebuild --local` to skip the first remote attempt. Raw `nh` and
-`nix build` commands do not use this retry.
+check. Outputs that a remote builder returns are signed on arrival
+(`post-build-hook`), so that the next builder accepts them as inputs.
 
-Use `rebuild --diagnose` for configured builder endpoints and slots, or
-`rebuild --cache-status` for cache reachability. Neither rents a worker.
-`rebuild build --remote` sets zero local job slots and suppresses the local
-signature retry. Nix can still execute derivations marked preferLocalBuild.
+If a builder refuses a signature or its connection breaks during a build,
+`rebuild` tries again without that builder: Lean CI and Spark, then Spark
+alone, then this machine. Finished builds are kept and lock updates are not
+repeated. Compile errors and failed activations are never retried. A failed
+builder rests for 30 minutes, or for 6 hours after a refused signature, which
+needs a change on that builder. Each attempt names the builders in use and why
+one is skipped. Raw `nh` and `nix build` commands do none of this.
+
+- `rebuild --diagnose` sends a freshly signed input to each builder, builds on
+  it, compares the result and reports latency. A builder that passes is used
+  again at once. Lean CI may start a worker for this, which uses credits.
+- `rebuild --builders` lists builders, slots and cooldowns without contacting them.
+- `rebuild --cache-status` checks cache reachability.
+- `rebuild --local` skips remote builders. `rebuild build --remote` never builds
+  here, except for derivations marked preferLocalBuild.
+
 A user builders override can include `@/etc/nix/machines` to retain Spark.
 
 ### Build monitoring

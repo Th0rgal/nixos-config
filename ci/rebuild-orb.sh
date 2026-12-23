@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 nix eval --impure --raw --expr '
   let m = import ./hosts/common/thomas-user.nix {
-    config = {}; lib = {}; inventory.user.username = "test";
+    config = {}; lib = {}; inventory = { user.username = "test"; builder.hostName = "spark.test"; };
     pkgs.writeShellApplication = x: x;
   }; in builtins.replaceStrings [ (builtins.unsafeDiscardStringContext "${./hosts/common/rebuild-monitor.py}") ]
     [ (toString ./hosts/common/rebuild-monitor.py) ] (builtins.head m.environment.systemPackages).text' >"$tmp/rebuild"
@@ -15,6 +15,8 @@ unset NH_ROM NH_ROM_LOG NH_NOM
 export REBUILD_OMARCHNIX="$tmp/om" REBUILD_FLAKE="$tmp/config"
 export REV=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 mkdir om config bin
+export BUILDERS="$tmp/builders"
+: >builders
 touch om/flake.nix
 echo '{"root":"root","nodes":{"orb":{"locked":{"rev":"older"}},"root":{"inputs":{"orb":["omarchnix","orb"]}}}}' >config/flake.lock
 echo '{"root":"root","nodes":{"root":{"inputs":{"orb":"orb"}},"orb":{"original":{"type":"github","owner":"Th0rgal","repo":"orb"},"locked":{"type":"github","owner":"Th0rgal","repo":"orb","rev":"old","narHash":"fixture"}}}}' >original
@@ -26,6 +28,7 @@ GIT
 cat >bin/nix <<'NIX'
 #!/usr/bin/env bash
 set -eu
+if [[ $* == "config show builders" ]]; then cat "$BUILDERS"; exit; fi
 out=om/flake.lock
 while (( $# )); do
   if [[ $1 == --output-lock-file ]]; then
@@ -68,48 +71,111 @@ bash -euo pipefail rebuild build --bump-orb
 [[ $(grep -c "^github:Th0rgal/orb/" args) == 1 ]]
 grep -Fx "github:Th0rgal/orb/$REV" args
 
-# A remote signature refusal is recoverable only at the build stage.
+# Lean CI and Spark, then without the one that failed, then this machine.
+leanci="ssh-ng://arm64@build.nix.lean.ci aarch64-linux /key 4 16 big-parallel"
+spark="ssh-ng://nixbuild@spark.test aarch64-linux /key 4 8 big-parallel"
+printf '%s\n' "$spark" >machines
+echo "$leanci;@$tmp/machines" >builders
 cat >bin/nh <<'NH'
-#!/usr/bin/env bash
-set -eu
-printf -v line '%q ' "$@"
-echo "${line% }" >>calls
-if [[ $(wc -l <calls) == 2 && $MODE == recover ]]; then exit 0; fi
-if [[ $MODE == recorded ]]; then
-  if [[ $(wc -l <calls) == 2 ]]; then exit 0; fi
-  python3 - "$NH_ROM_LOG" <<'PYLOG'
-import json, sys
-msg = "\033[31;1merror:\033[0m cannot add path '/nix/store/abc-input' because it lacks a signature by a trusted key"
-with open(sys.argv[1], "w") as log:
-    print(json.dumps({"line": "@nix " + json.dumps({"action": "msg", "level": 0, "msg": msg})}), file=log)
-PYLOG
-elif [[ $MODE != other ]]; then
-  prefix="error: "
-  if [[ $MODE == recover ]]; then prefix=""; fi
-  printf "${prefix}cannot add path '\033[1m/nix/store/abc-input\033[0m' because it lacks a signature by a trusted key\n" >&2
-fi
-if [[ $MODE != activation ]]; then echo "  0: Failed to build configuration" >&2; fi
-exit 17
+#!/usr/bin/env python3
+"""Fails with the next word of FAILURES, then succeeds."""
+import json, os, sys
+with open("calls", "a") as f:
+    print(json.dumps(sys.argv[1:]), file=f)
+n = sum(1 for _ in open("calls"))
+todo = os.environ["FAILURES"].split()
+if n > len(todo):
+    sys.exit(0)
+where, what = todo[n - 1].split(":")
+uri = {"leanci": "ssh-ng://arm64@build.nix.lean.ci", "spark": "ssh-ng://nixbuild@spark.test", "unknown": None}[where]
+events = []
+if uri:
+    events += [("start", f"building '/nix/store/x-a.drv' on '{uri}'..."),
+               ("start", f"copying path '/nix/store/x-input' to '{uri}'...")]
+if what == "refused":  # Nix itself uses the next builder
+    events += [("msg", f"cannot build on '{uri}': error: failed to start SSH connection")]
+else:
+    events += {"signature": [("msg", "error: cannot add path '\033[1m/nix/store/x-input\033[0m' because it lacks a signature by a trusted key")],
+               "broken": [("msg", "error: write of 6520 bytes: Broken pipe")],
+               "compile": [("msg", "x> error: write of 1 bytes: Broken pipe")],
+               "activation": [("msg", "error: cannot add path '/nix/store/x-input' because it lacks a signature by a trusted key")]}[what]
+    events += [("msg", "error: Cannot build '/nix/store/x-a.drv'.\n       Reason: builder failed with exit code 1.")]
+if os.environ.get("NH_ROM") == "1":
+    with open(os.environ["NH_ROM_LOG"], "w") as log:
+        for action, text in events:
+            event = {"action": action, "level": 0, "msg" if action == "msg" else "text": text}
+            print(json.dumps({"line": "@nix " + json.dumps(event)}), file=log)
+else:
+    for _, text in events:
+        print(text, file=sys.stderr)
+if what == "refused":
+    sys.exit(0)
+if what != "activation":
+    print("  0: Failed to build configuration", file=sys.stderr)
+sys.exit(17)
 NH
-for MODE in recover recorded twice other activation local remote; do
-  export MODE
+builders_used() { # the builders of each attempt: both, leanci, spark or local
+  python3 -c '
+import json
+for row in open("calls"):
+    a = json.loads(row)
+    b = a[a.index("builders") + 1] if "builders" in a else None
+    print("both" if b is None else "+".join(n for n, h in (("leanci", "lean.ci"), ("spark", "spark.test")) if h in b) or "local")' | xargs
+}
+expect() { # <failures> <attempts> <exit code> [rebuild arguments...]
+  local want=$2 code=$3 rc=0
+  export FAILURES=$1
+  shift 3
   : >calls
-  args=(switch --locked --no-check --host m2air)
-  if [[ $MODE == recorded ]]; then args+=(--rom); fi
-  if [[ $MODE == local ]]; then args+=(--local); fi
-  if [[ $MODE == remote ]]; then args+=(--remote); fi
-  rc=0
-  XDG_STATE_HOME="$tmp/retry-state" bash -euo pipefail rebuild "${args[@]}" -- --cores 3 || rc=$?
-  case $MODE in
-    remote) [[ $(wc -l <calls) == 1 && $rc == 17 ]] && grep -q -- "--max-jobs 0" calls ;;
-    recover|recorded|twice)
-      [[ $(wc -l <calls) == 2 ]]
-      [[ $(tail -1 calls) == "$(head -1 calls) --option builders ''" ]]
-      if [[ $MODE != twice ]]; then [[ $rc == 0 ]]; else [[ $rc == 17 ]]; fi
-      ;;
-    *) [[ $(wc -l <calls) == 1 && $rc == 17 ]] ;;
-  esac
+  bash -euo pipefail rebuild switch --locked --no-check --host m2air "$@" -- --cores 3 2>stderr || rc=$?
+  if [[ $rc != "$code" || $(builders_used) != "$want" ]]; then
+    echo "failures '$FAILURES' $*: exit $rc, attempts '$(builders_used)', expected $code and '$want'" >&2
+    cat stderr >&2
+    exit 1
+  fi
+}
+fresh() { rm -rf "$tmp/retry-state"; }
+export XDG_STATE_HOME="$tmp/retry-state"
+for monitor in --plain --rom; do
+  for why in signature broken; do
+    fresh; expect "leanci:$why" "both spark" 0 "$monitor"
+    grep -q "Lean CI ARM failed" stderr
+    grep -q "building with DGX Spark (4 jobs)" stderr
+    # The next rebuild does not try the failed builder again until its cooldown ends.
+    expect "" "spark" 0 "$monitor"
+    grep -q "skipping Lean CI ARM for" stderr
+    fresh; expect "leanci:$why spark:$why" "both spark local" 0 "$monitor"
+    grep -q "building on this machine only" stderr
+    expect "" "local" 0 "$monitor"
+    fresh; expect "spark:$why" "both leanci" 0 "$monitor"
+    fresh; expect "leanci:$why" "both spark" 0 "$monitor" --remote
+  done
+  fresh; expect "leanci:signature spark:signature unknown:compile" "both spark local" 17 "$monitor"
+  fresh; expect "leanci:compile" "both" 17 "$monitor"
+  fresh; expect "leanci:activation" "both" 17 "$monitor"
+  fresh; expect "unknown:signature" "both spark" 0 "$monitor"
+  fresh; expect "unknown:broken" "both" 17 "$monitor" # a cache, not a builder
+  fresh; expect "leanci:refused" "both" 0 "$monitor"
+  expect "" "spark" 0 "$monitor"
+  fresh; expect "leanci:signature" "local" 17 "$monitor" --local
+  fresh; expect "leanci:signature spark:signature" "both spark" 17 "$monitor" --remote
+  grep -q "no builder is left" stderr
+  expect "" "both" 0 "$monitor" --remote # both rest, but nothing else is allowed
 done
+# Cooldowns end, and a damaged file does not stop a rebuild.
+fresh; expect "leanci:broken" "both spark" 0
+python3 - "$XDG_STATE_HOME/rebuild/builders.json" <<'PYSTATE'
+import json, sys
+state = json.load(open(sys.argv[1]))
+for c in state.values():
+    c["until"] = 1
+json.dump(state, open(sys.argv[1], "w"))
+PYSTATE
+expect "" "both" 0
+echo '{"broken' >"$XDG_STATE_HOME/rebuild/builders.json"
+expect "" "both" 0
+bash -euo pipefail rebuild --builders | grep -q "^Lean CI ARM .*jobs=4 speed=16  in use"
+export XDG_STATE_HOME="$tmp/state"
 
 # Redirected builds default to plain. Forced monitoring keeps separate private
 # recordings for each attempt, and replay must never invoke nh again.
