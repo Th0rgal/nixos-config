@@ -357,6 +357,7 @@ in
 
   nixpkgs.overlays = [
     (_final: prev: {
+      mesa-razr-kgsl = mesaRazrKgsl;
       mission-center = prev.mission-center.overrideAttrs (old: {
         patches = (old.patches or [ ]) ++ [ ./patches/mission-center-kgsl-gpu.patch ];
       });

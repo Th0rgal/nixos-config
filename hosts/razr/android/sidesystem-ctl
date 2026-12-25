@@ -529,6 +529,14 @@ ensure_rootfs_mounted() {
     mkdir -p "${MNT_DIR}/mnt/android"
 }
 
+linfer_android_binds() {
+    # NixOS /etc entries link to /etc/static inside the container.
+    marker="$MNT_DIR/etc/sidesystem/lean-infer"
+    if [ -L "$marker" ] || [ -f "$marker" ]; then
+        printf '%s' '--bind=/system:/system:ro --bind=/vendor:/vendor:ro --bind=/apex:/apex:ro'
+    fi
+}
+
 cmd_container_start() {
     require_droidspaces
     if pid="$(container_pid)"; then
@@ -540,7 +548,7 @@ cmd_container_start() {
     mkdir -p "${MNT_DIR}/run/host-vendor-dsp" "${MNT_DIR}/run/host-vendor-lib64" 2>/dev/null || true
 
     # Build optional hardware bind-mounts (Hexagon V79 NPU DSP/FastRPC + Qualcomm Venus V4L2)
-    extra_binds=""
+    extra_binds="$(linfer_android_binds)"
     [ -d /vendor/dsp ] && extra_binds="${extra_binds} --bind=/vendor/dsp:/run/host-vendor-dsp"
     [ -d /vendor/lib64 ] && extra_binds="${extra_binds} --bind=/vendor/lib64:/run/host-vendor-lib64"
     [ -c /dev/fastrpc-cdsp ] && extra_binds="${extra_binds} --bind=/dev/fastrpc-cdsp:/dev/fastrpc-cdsp"
@@ -674,7 +682,7 @@ services_start() {
         sleep 2
     fi
     ensure_container_hw_bridge || true
-    log "Starting on-demand services (sidesystem-services.target; Bonsai, Orb, hardware daemons)..."
+    log "Starting on-demand services (sidesystem-services.target; local inference, Orb, hardware daemons)..."
     if ! services_target_known; then
         # Older running system: all of these already run from boot.
         log "Note: no sidesystem-services.target in the running system (not switched yet); boot services are already up."
@@ -2028,6 +2036,9 @@ bonsai_proxy_listening() {
 }
 
 ensure_bonsai_proxy() {
+    # Never race a loading lean-infer unit for :8090. Require positive
+    # confirmation of a legacy generation even if the container probe fails.
+    services_probe 'test ! -e /etc/sidesystem/lean-infer' || return 0
     if bonsai_proxy_listening; then
         return 0
     fi

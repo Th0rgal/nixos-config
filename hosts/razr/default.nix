@@ -2,6 +2,8 @@
 # Shared workstation apps, policies, keyring, IME, remote builder, and backups live in
 # `hosts/common/workstation.nix`; Razr hardware/container plumbing lives in `./hardware.nix`.
 {
+  config,
+  lib,
   pkgs,
   inventory,
   ...
@@ -12,6 +14,7 @@
     ../common/orb-node.nix
     ./hardware.nix
     ./bonsai.nix
+    ./lean-infer.nix
     ./minimal.nix
   ];
 
@@ -50,13 +53,17 @@
     };
   };
 
-  environment.systemPackages = with pkgs; [
-    # Pure-Wayland headless streaming (`sunshine` UDP + `wayvnc` input/fallback)
-    sunshine
-    wayvnc
-    # Local Adreno 830 Vulkan LLM inference
-    (llama-cpp.override { vulkanSupport = true; })
-  ];
+  environment.systemPackages =
+    with pkgs;
+    [
+      # Pure-Wayland headless streaming (`sunshine` UDP + `wayvnc` input/fallback)
+      sunshine
+      wayvnc
+    ]
+    ++ lib.optionals (!(config.services.lean-infer.enable or false)) [
+      # Local Adreno 830 Vulkan LLM inference
+      (llama-cpp.override { vulkanSupport = true; })
+    ];
 
   # First-install release of this host's state. Never bump it to "upgrade"; it only
   # changes when the machine is reinstalled.
