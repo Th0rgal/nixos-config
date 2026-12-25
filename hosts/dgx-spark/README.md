@@ -21,7 +21,7 @@ a pinned GitHub SSH host key. Keep runtime secrets outside the Nix store.
 
 ## Trial and cutover
 
-- Boot on a separate ARM64 UEFI disk labeled SPARKROOT (ext4) and SPARKEFI
+- Boot `dgx-spark-trial` on a separate ARM64 UEFI disk labeled SPARKROOT (ext4) and SPARKEFI
   (vfat, at least 2 GiB). The boot loader leaves EFI variables alone.
   Retain the internal drive, verify Secure Boot compatibility, set a local
   password for th0rgal at install time and test console recovery.
@@ -42,7 +42,7 @@ a pinned GitHub SSH host key. Keep runtime secrets outside the Nix store.
 - Supply inventory.meshByHost.dgx-spark with a dedicated paloma instance
   and inventory.sparkCoreIPv4 with Core's mesh address. Restore signed mesh
   state before starting. Only Core on that interface can reach the worker
-  ports. The public stub deliberately leaves worker autostart disabled.
+  ports. The trial target and public stub leave worker autostart disabled.
 - Drain the old identities. Restore /etc/sandboxed-node.env and
   /etc/sandboxed-node-admin.env as root-only files. Keep the respective
   bind addresses on the mesh, ports 3088 and 3089, and SANDBOXED_NODE_WORK_DIR

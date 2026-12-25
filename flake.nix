@@ -101,6 +101,18 @@
           }
         );
 
+      mkSpark =
+        hostInventory:
+        omarchnix.lib.mkHost {
+          platform = "spark";
+          includeHomeManager = false;
+          extraSpecialArgs = {
+            inherit inputs;
+            inventory = hostInventory;
+          };
+          modules = [ ./hosts/dgx-spark ];
+        };
+
       mkTestVM =
         system:
         mkPersonalHost {
@@ -124,11 +136,11 @@
     in
     {
       nixosConfigurations = {
-        dgx-spark = omarchnix.lib.mkHost {
-          platform = "spark";
-          includeHomeManager = false;
-          extraSpecialArgs = { inherit inputs inventory; };
-          modules = [ ./hosts/dgx-spark ];
+        dgx-spark = mkSpark inventory;
+        # No production identity or builder credentials on the test disk.
+        dgx-spark-trial = mkSpark {
+          inherit (inventory) user;
+          leanci.enableGateway = false;
         };
         # MacBook Air M2 daily driver with Aurora SEP, Touch ID (fprintd), FIDO2 (aurora-fido) & Orb Touch ID signer
         inherit m2air;
