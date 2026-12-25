@@ -177,10 +177,10 @@
     "inventory": {
       "flake": false,
       "locked": {
-        "lastModified": 1798189915,
+        "lastModified": 1798199008,
         "narHash": "sha256-OQjXDXTJCdWyEjOUsgLOrtfj5ie1FUtHEm9/c9G3xdo=",
-        "ref": "refs/heads/codex/spark-headless",
-        "rev": "477007afa66b4f585a6e9e3315f47aa452e90c42",
+        "ref": "refs/heads/main",
+        "rev": "f834cc62ff21b50cd01cfc8ff5871d90aafe7b2f",
         "revCount": 3,
         "type": "git",
         "url": "ssh://git@github.com/Th0rgal/nixos-inventory.git"
@@ -531,11 +531,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1798190425,
-        "narHash": "sha256-Ygy2LvJQwicZz8DCuFC30VPuBMCJOTqeCBGmCrJsmCY=",
+        "lastModified": 1798199002,
+        "narHash": "sha256-L9mXDVl4PRMQ8X+jr0EatfDsA9gThuKSM3C66oZeDAg=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "fee649062722290672e17dffcbf891fa33280efb",
+        "rev": "a4bbefd2e2479feb99dae18603e1b30abf3f2da9",
         "type": "github"
       },
       "original": {
