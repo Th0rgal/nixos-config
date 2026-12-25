@@ -7,10 +7,9 @@ while [ "$(getprop sys.boot_completed)" != "1" ]; do
   sleep 2
 done
 
-# Immediately promote /product/fonts & /product/overlay out of early-boot SUSFS
-# 2B mnt_id range so Direct-Boot / lockscreen apps can read IBMPlexSans cleanly.
-if [ -f "$MODDIR/boot-completed.sh" ]; then
-  sh "$MODDIR/boot-completed.sh" >/dev/null 2>&1 || true
+# Make /product/fonts & /product/overlay readable by apps as soon as SUSFS allows it.
+if [ -f "$MODDIR/font-mount-watch.sh" ]; then
+  setsid sh "$MODDIR/font-mount-watch.sh" </dev/null >/dev/null 2>&1 &
 fi
 
 # Guard against any module adding /product/fonts or /product/overlay to kernel_umount

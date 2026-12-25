@@ -9,11 +9,12 @@
 # apps (`UID >= 10000`) lazily open `/product/fonts/IBMPlexSans-*.ttf` inside
 # `minikin::Font::prepareFont()`, resulting in a null-pointer `SIGSEGV`.
 #
-# Once `boot-completed` triggers in KernelSU, new overlay superblocks mounted in
-# PID 1's mount namespace receive normal kernel `mnt_id` (< 2000000000) and normal
-# minor device numbers, propagating automatically via `/product` (`shared -> master`)
-# into `zygote64` and all running app namespaces while `ksu_susfs add_sus_map`
-# keeps custom font/RRO inodes hidden from `/proc/self/[maps|smaps|map_files]`.
+# SUSFS keeps hiding new root mounts until ~5 s after the first unlock, so this script
+# only helps once that has happened. font-mount-watch.sh (started by service.sh) waits
+# for it and then calls this script. The remounted overlays get a normal mnt_id and
+# propagate via `/product` (`shared -> master`) into zygote64 and all running apps,
+# while `ksu_susfs add_sus_map` keeps custom font/RRO inodes hidden from
+# `/proc/self/[maps|smaps|map_files]`.
 
 export PATH="/data/adb/ksu/bin:/system/bin:$PATH"
 STAGE="/data/adb/.razr-omarchnix"
@@ -62,9 +63,3 @@ enforce_font_mount_safety() {
 }
 
 enforce_font_mount_safety
-(
-  sleep 5
-  enforce_font_mount_safety
-  sleep 15
-  enforce_font_mount_safety
-) </dev/null >/dev/null 2>&1 &
