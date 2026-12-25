@@ -53,7 +53,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            hosts: m2air m2air-stock razr vm
+            hosts: m2air m2air-stock razr vm dgx-spark dgx-spark-trial
           - arch: x86_64
             hosts: vm-x86_64
     runs-on: >-
@@ -106,6 +106,7 @@ jobs:
             extra-substituters = ${{ vars.NIX_EXTRA_SUBSTITUTER }}
             extra-trusted-public-keys = ${{ vars.NIX_EXTRA_PUBLIC_KEY }}
         run: |
+          bash hosts/dgx-spark/test-updates.sh
           for host in ${{ matrix.hosts }}; do
             if [[ "$host" == m2air ]]; then
               nix eval --no-write-lock-file --override-input inventory path:./ci/inventory-stub \

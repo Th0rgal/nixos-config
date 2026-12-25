@@ -177,11 +177,11 @@
     "inventory": {
       "flake": false,
       "locked": {
-        "lastModified": 1795473998,
-        "narHash": "sha256-YOQPErk5vFMsHGb/ZY++1fxFWHjVB8137vP1YtdQD4Q=",
+        "lastModified": 1798199008,
+        "narHash": "sha256-OQjXDXTJCdWyEjOUsgLOrtfj5ie1FUtHEm9/c9G3xdo=",
         "ref": "refs/heads/main",
-        "rev": "dacb2dd6d73772e92fc62658f6f03731dec47dfb",
-        "revCount": 2,
+        "rev": "f834cc62ff21b50cd01cfc8ff5871d90aafe7b2f",
+        "revCount": 3,
         "type": "git",
         "url": "ssh://git@github.com/Th0rgal/nixos-inventory.git"
       },
@@ -531,11 +531,11 @@
         "turbo-lean": "turbo-lean"
       },
       "locked": {
-        "lastModified": 1798179050,
-        "narHash": "sha256-heqNVvCpve60YqDEJX8bhnCISQ/KQTORDhDsvMr6KlY=",
+        "lastModified": 1798199002,
+        "narHash": "sha256-L9mXDVl4PRMQ8X+jr0EatfDsA9gThuKSM3C66oZeDAg=",
         "owner": "Th0rgal",
         "repo": "omarchnix",
-        "rev": "991f305da43dd088d4b97e8e119d201392501a78",
+        "rev": "a4bbefd2e2479feb99dae18603e1b30abf3f2da9",
         "type": "github"
       },
       "original": {
@@ -755,6 +755,9 @@
           "omarchnix",
           "sops-nix"
         ],
+        "spark-hardware": "spark-hardware",
+        "spark-native": "spark-native",
+        "spark-turbo": "spark-turbo",
         "wallpapers": "wallpapers"
       }
     },
@@ -798,6 +801,54 @@
       "original": {
         "owner": "Mic92",
         "repo": "sops-nix",
+        "type": "github"
+      }
+    },
+    "spark-hardware": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797194119,
+        "narHash": "sha256-ZuecNYPDzMRM+Vu9ci4MP9qREjevtaHkrkRK378h+KU=",
+        "owner": "graham33",
+        "repo": "nixos-dgx-spark",
+        "rev": "524d240f9c3383230f868e00e2007bfcd7729dc4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "graham33",
+        "repo": "nixos-dgx-spark",
+        "type": "github"
+      }
+    },
+    "spark-native": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798188658,
+        "narHash": "sha256-9eh57Ostt90OTLlLmttRAXcmT5a7Vu/frSIkZaZTCOg=",
+        "owner": "Th0rgal",
+        "repo": "lean-native",
+        "rev": "9f3bbe2aa59b315951fe2672b9d89bfc703f088b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Th0rgal",
+        "repo": "lean-native",
+        "type": "github"
+      }
+    },
+    "spark-turbo": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797968401,
+        "narHash": "sha256-wmiT9uQb+pW2KxTN6ossSsC2NpEDhQE4+h7+ZSnL7to=",
+        "owner": "Th0rgal",
+        "repo": "turbo-lean",
+        "rev": "3719ce5c2d28040dcea13885e736878993e5af5b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Th0rgal",
+        "repo": "turbo-lean",
         "type": "github"
       }
     },

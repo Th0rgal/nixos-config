@@ -9,6 +9,18 @@
     # and `nh` wrappers (`hosts/common/thomas-user.nix`) automatically inject
     # `--override-input omarchnix path:/home/thomas/work/nixos/omarchnix --no-write-lock-file`.
     omarchnix.url = "github:Th0rgal/omarchnix";
+    spark-turbo = {
+      url = "github:Th0rgal/turbo-lean";
+      flake = false;
+    };
+    spark-native = {
+      url = "github:Th0rgal/lean-native";
+      flake = false;
+    };
+    spark-hardware = {
+      url = "github:graham33/nixos-dgx-spark";
+      flake = false;
+    };
 
     # Private host inventory (fleet SSH map, lean-mesh topology, remote builder),
     # github.com/Th0rgal/nixos-inventory. CI substitutes ./ci/inventory-stub.
@@ -89,6 +101,18 @@
           }
         );
 
+      mkSpark =
+        hostInventory:
+        omarchnix.lib.mkHost {
+          platform = "spark";
+          includeHomeManager = false;
+          extraSpecialArgs = {
+            inherit inputs;
+            inventory = hostInventory;
+          };
+          modules = [ ./hosts/dgx-spark ];
+        };
+
       mkTestVM =
         system:
         mkPersonalHost {
@@ -112,6 +136,12 @@
     in
     {
       nixosConfigurations = {
+        dgx-spark = mkSpark inventory;
+        # No production identity or builder credentials on the test disk.
+        dgx-spark-trial = mkSpark {
+          inherit (inventory) user;
+          leanci.enableGateway = false;
+        };
         # MacBook Air M2 daily driver with Aurora SEP, Touch ID (fprintd), FIDO2 (aurora-fido) & Orb Touch ID signer
         inherit m2air;
         # Build manually. Do not add experimental kernels to the normal boot closure.
@@ -168,6 +198,9 @@
         in
         {
           razr-android-module = razrAndroidModule.package;
+        }
+        // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") {
+          spark-tools = import ./hosts/dgx-spark/tools.nix { inherit pkgs inputs; };
         }
       );
 
