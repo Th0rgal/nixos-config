@@ -1,6 +1,6 @@
 # `Th0rgal/nixos-config`
 
-Personal NixOS & Home Manager configurations for Thomas's MacBook Air M2 (`m2air`, `m2air-aurora`, `m2air-stock`), Motorola Razr 60 Ultra (`razr`, running SideSystem NixOS alongside Android 15), and turnkey desktop VMs (`vm`, `vm-x86_64`), built on top of [`Th0rgal/omarchnix`](https://github.com/Th0rgal/omarchnix) and [`Th0rgal/wallpapers`](https://github.com/Th0rgal/wallpapers).
+Personal NixOS & Home Manager configurations for Thomas's MacBook Air M2 (`m2air`, `m2air-aurora`, `m2air-stock`), Motorola Razr 60 Ultra (`razr`, running SideSystem NixOS alongside Android 15), [DGX Spark](hosts/dgx-spark/README.md) (`dgx-spark`), and turnkey desktop VMs (`vm`, `vm-x86_64`), built on top of [`Th0rgal/omarchnix`](https://github.com/Th0rgal/omarchnix) and [`Th0rgal/wallpapers`](https://github.com/Th0rgal/wallpapers).
 
 ## Architecture
 
