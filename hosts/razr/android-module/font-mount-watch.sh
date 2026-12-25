@@ -9,6 +9,10 @@
 # hidden for the whole session whenever the phone was unlocked more than ~20 s
 # after boot (2026-12-24), so wait for the actual transition instead.
 #
+# SUSFS starts that 5 s timer when something opens /data/media/0/Android (it watches the
+# directory with fsnotify). Waiting for an app to do so cost another ~10 s of crashes, so
+# open it here as soon as the user's storage is decrypted.
+#
 # The transition is detected with a throwaway tmpfs in a private mount namespace:
 # the real mounts are replaced exactly once, when it is known to help.
 
@@ -26,6 +30,9 @@ fonts_hidden() {
 
 user_unlocked() { [ "$(getprop sys.user.0.ce_available)" = "true" ]; }
 
+# Storage is decrypted: let SUSFS notice now. Harmless when repeated.
+announce_storage() { ls /data/media/0/Android >/dev/null 2>&1; }
+
 new_mounts_visible() {
   probe_id="$(unshare -m "$BB" sh -c "
     $BB mount --make-rprivate / &&
@@ -40,7 +47,7 @@ promote() { sh "$MODDIR/boot-completed.sh" >/dev/null 2>&1; }
 watch_fonts() {
   attempts=0
   while fonts_hidden; do
-    if user_unlocked && new_mounts_visible; then
+    if user_unlocked && { announce_storage; new_mounts_visible; }; then
       promote
       attempts=$((attempts + 1))
       if fonts_hidden; then
