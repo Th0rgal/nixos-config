@@ -90,6 +90,8 @@ jobs:
             extra-trusted-public-keys = ${{ vars.NIX_EXTRA_PUBLIC_KEY }}
       - uses: DeterminateSystems/magic-nix-cache-action@v15
         if: runner.environment != 'self-hosted'
+      - name: Check desktop launcher ownership guard
+        run: bash ci/test-desktop-launchers.sh
       - name: Check Orb rebuild pinning
         if: matrix.arch == 'x86_64'
         env:

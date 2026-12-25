@@ -137,6 +137,20 @@ one is skipped. Raw `nh` and `nix build` commands do none of this.
 
 A user builders override can include `@/etc/nix/machines` to retain Spark.
 
+### Desktop app ownership
+
+Use NixOS/Home Manager as the single installation source for the custom desktop apps.
+For temporary builds use `nix run .#…` or `nix build .#…` and launch `./result/bin/…`
+directly. Don't install trial builds into the default `nix profile` or symlink them into
+`~/.local/bin`: they can take precedence over later rebuilds, even when the version label matches.
+
+`check-desktop-launchers` reports conflicting app commands and desktop entries at
+Home Manager activation or on demand. Check `type -a <command>`, `nix profile list`
+and `readlink -f /proc/<pid>/exe` against `/etc/profiles/per-user/$USER/bin` and
+`/run/current-system/sw/bin`. Verify the managed replacement before removing an exact
+duplicate with `nix profile remove <name>`. Restart the affected app, not the entire stack.
+Run `bash ci/test-desktop-launchers.sh` to test the guard in a temporary home.
+
 ### Build monitoring
 
 `rebuild` uses the Rom monitor embedded in nh when stdout and stderr are
