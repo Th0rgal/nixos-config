@@ -28,6 +28,10 @@ let
     "text/tab-separated-values"
   ];
   starshipSubtle = import ../../themes/starship-subtle { inherit pkgs lib; };
+  launcherCheck = pkgs.writeShellScriptBin "check-desktop-launchers" ''
+    export PATH=${lib.makeBinPath [ pkgs.gnugrep ]}
+    ${builtins.readFile ../../scripts/check-desktop-launchers.sh}
+  '';
 in
 {
   imports = [
@@ -105,8 +109,6 @@ in
     # Clean up legacy Folio and ad-hoc local dev desktop entries & icons now owned by Nix packages
     # (and any stale helium.desktop with an old /nix/store path that breaks xdg-settings).
     rm -f "$HOME/.local/share/folio-app" "$HOME/.local/share/applications/folio.desktop" \
-      "$HOME/.local/share/applications/fuji-bridge.desktop" \
-      "$HOME/.local/share/applications/folio-photos.desktop" \
       "$HOME/.local/share/applications/helium.desktop" \
       "$HOME/.local/share/icons/hicolor/scalable/apps/folio.svg" \
       "$HOME/.local/share/icons/hicolor/scalable/apps/folio-photos.svg" \
@@ -181,10 +183,16 @@ in
     Install.WantedBy = [ "default.target" ];
   };
 
-  # LaTeX for the Verity report template (pdflatex + latexmk). A hand-picked set on
-  # top of scheme-small: about 0.7 GiB of closure against 5 GiB+ for texliveFull.
-  # Add a package here when a build stops on "File `x.sty' not found".
+  # Warn rather than editing the user's imperative profile or failing activation.
+  home.activation.checkDesktopLaunchers = lib.hm.dag.entryAfter [ "ensureScribeNotesDir" ] ''
+    ${launcherCheck}/bin/check-desktop-launchers || echo 'Warning: check desktop launcher ownership.' >&2
+  '';
+
   home.packages = [
+    launcherCheck
+    # LaTeX for the Verity report template (pdflatex + latexmk). A hand-picked set on
+    # top of scheme-small: about 0.7 GiB of closure against 5 GiB+ for texliveFull.
+    # Add a package here when a build stops on "File `x.sty' not found".
     (pkgs.texliveSmall.withPackages (ps: [
       ps.latexmk
       ps.cleveref
