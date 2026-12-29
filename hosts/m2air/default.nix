@@ -63,6 +63,7 @@ in
     };
     hardware.m2air = {
       telemetry.enable = true;
+      adaptiveBrightness.enable = true;
       enable = true;
       chargeControlEndThreshold = 90;
       chargeControlStartThreshold = null;

@@ -123,6 +123,11 @@ def proc_times():
             continue
         try:
             comm = stat[stat.index("(") + 1:stat.rindex(")")]
+            # Process labels can contain user-controlled document names.
+            if comm not in {"orb-desktop", "orb-locald", "WPEWebProcess", "helium",
+                            "firefox", "Hyprland", "pipewire", "quickshell", "sysbench",
+                            "ChatGPT", "gnome-shell", "nix-daemon", "rustc", "cc1", "lean"}:
+                comm = "other"
             rest = stat[stat.rindex(")") + 2:].split()
             out[int(d[6:])] = (comm, int(rest[11]) + int(rest[12]))
         except (ValueError, IndexError):
@@ -167,6 +172,7 @@ def sample_loop(name, duration, interval, until=None):
     base = os.path.join(OUT, name, stamp)
     rails = smc_rails()
     rows = []
+    weights = []
     start = time.monotonic()
     procs0 = proc_times()
     hz = os.sysconf("SC_CLK_TCK")
@@ -180,12 +186,15 @@ def sample_loop(name, duration, interval, until=None):
         stop = False
         while True:
             try:
-                time.sleep(interval)
+                if until is None:
+                    time.sleep(interval)
+                else:
+                    stop = until(interval)
             except KeyboardInterrupt:
                 # Ctrl+C ends the run early but keeps what was sampled.
                 stop = True
             now = time.monotonic()
-            if stop and now - t0 < 1:
+            if stop and until is None and now - t0 < 1:
                 break
             dt = now - t0
             cpu1, ctxt1 = cpu_times()
@@ -227,6 +236,7 @@ def sample_loop(name, duration, interval, until=None):
             w.writerow(row)
             f.flush()
             rows.append(row)
+            weights.append(dt)
             cpu0, ctxt0, idle0, irq0, t0 = cpu1, ctxt1, idle1, irq1, now
             print(
                 f"\r{name} {row['t']:>6.0f}s  sys {row['sys_w']:5.2f} W  "
@@ -237,10 +247,7 @@ def sample_loop(name, duration, interval, until=None):
             )
             if stop:
                 break
-            if until is not None:
-                if until():
-                    break
-            elif now - start >= duration:
+            if until is None and now - start >= duration:
                 break
     print(file=sys.stderr)
     if not rows:
@@ -265,7 +272,7 @@ def sample_loop(name, duration, interval, until=None):
     del top
 
     def mean(key):
-        return round(statistics.fmean(r[key] for r in rows), 2)
+        return round(statistics.fmean((r[key] for r in rows), weights=weights), 2)
 
     energy_end = read_int(f"{BAT}/energy_now") / 1e6
     full = read_int(f"{BAT}/energy_full") / 1e6
@@ -276,7 +283,7 @@ def sample_loop(name, duration, interval, until=None):
         "os": "linux",
         "kernel": os.uname().release,
         "started": stamp,
-        "seconds": round(elapsed),
+        "seconds": round(elapsed, 2),
         "on_ac": on_ac,
         "backlight_pct": mean("backlight"),
         "sys_w_mean": sys_w,
@@ -338,18 +345,27 @@ def cmd_exec(args):
         sys.exit("m2air-bench exec: give a command after --")
     t0 = time.monotonic()
     proc = subprocess.Popen(args.cmd)
+
+    def finished(timeout):
+        try:
+            proc.wait(timeout=timeout)
+            return True
+        except subprocess.TimeoutExpired:
+            return False
     summary, base = sample_loop(
-        args.name, 0, args.interval, until=lambda: proc.poll() is not None
+        args.name, 0, args.interval, until=finished
     )
-    summary["command"] = " ".join(args.cmd)
     summary["command_seconds"] = round(time.monotonic() - t0, 1)
-    summary["command_exit"] = proc.returncode
-    summary["energy_j"] = round(summary["sys_w_mean"] * summary["seconds"])
+    summary["command_exit"] = proc.wait()
+    summary["energy_j"] = round(summary["sys_w_mean"] * summary["command_seconds"], 2)
     with open(base + ".json", "w") as f:
         json.dump(summary, f, indent=2)
     print_summary(summary, base)
     print(f"  command        {summary['command_seconds']} s, "
           f"exit {proc.returncode}, about {summary['energy_j']} J")
+
+    if proc.returncode:
+        raise SystemExit(proc.returncode)
 
 
 def hyprctl_dpms(state):
@@ -472,7 +488,12 @@ def main():
     p = sub.add_parser("report", help="markdown table of all runs")
     p.set_defaults(func=cmd_report)
 
+    os.umask(0o077)
     args = ap.parse_args()
+    if hasattr(args, "name") and (not args.name or "/" in args.name or args.name in (".", "..")):
+        ap.error("Use a short scenario label without path components")
+    if getattr(args, "interval", 1) <= 0:
+        ap.error("Sampling interval must be positive")
     if getattr(args, "cmd", None) and args.cmd[0] == "--":
         args.cmd = args.cmd[1:]
     args.func(args)
