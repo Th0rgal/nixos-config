@@ -123,6 +123,11 @@ def proc_times():
             continue
         try:
             comm = stat[stat.index("(") + 1:stat.rindex(")")]
+            # Process labels can contain user-controlled document names.
+            if comm not in {"orb-desktop", "orb-locald", "WPEWebProcess", "helium",
+                            "firefox", "Hyprland", "pipewire", "quickshell", "sysbench",
+                            "ChatGPT", "gnome-shell", "nix-daemon", "rustc", "cc1", "lean"}:
+                comm = "other"
             rest = stat[stat.rindex(")") + 2:].split()
             out[int(d[6:])] = (comm, int(rest[11]) + int(rest[12]))
         except (ValueError, IndexError):
@@ -167,6 +172,7 @@ def sample_loop(name, duration, interval, until=None):
     base = os.path.join(OUT, name, stamp)
     rails = smc_rails()
     rows = []
+    weights = []
     start = time.monotonic()
     procs0 = proc_times()
     hz = os.sysconf("SC_CLK_TCK")
@@ -180,12 +186,15 @@ def sample_loop(name, duration, interval, until=None):
         stop = False
         while True:
             try:
-                time.sleep(interval)
+                if until is None:
+                    time.sleep(interval)
+                else:
+                    stop = until(interval)
             except KeyboardInterrupt:
                 # Ctrl+C ends the run early but keeps what was sampled.
                 stop = True
             now = time.monotonic()
-            if stop and now - t0 < 1:
+            if stop and until is None and now - t0 < 1:
                 break
             dt = now - t0
             cpu1, ctxt1 = cpu_times()
@@ -227,6 +236,7 @@ def sample_loop(name, duration, interval, until=None):
             w.writerow(row)
             f.flush()
             rows.append(row)
+            weights.append(dt)
             cpu0, ctxt0, idle0, irq0, t0 = cpu1, ctxt1, idle1, irq1, now
             print(
                 f"\r{name} {row['t']:>6.0f}s  sys {row['sys_w']:5.2f} W  "
@@ -237,10 +247,7 @@ def sample_loop(name, duration, interval, until=None):
             )
             if stop:
                 break
-            if until is not None:
-                if until():
-                    break
-            elif now - start >= duration:
+            if until is None and now - start >= duration:
                 break
     print(file=sys.stderr)
     if not rows:
@@ -249,23 +256,20 @@ def sample_loop(name, duration, interval, until=None):
 
     elapsed = time.monotonic() - start
     procs1 = proc_times()
-    top = sorted(
-        (
-            (procs1[p][1] - procs0.get(p, (None, 0))[1], procs1[p][0])
-            for p in procs1
-        ),
-        reverse=True,
-    )[:12]
     # Merge processes sharing a name so helper swarms show as one line.
     merged = {}
     for p, (comm, ticks) in procs1.items():
         delta = ticks - procs0.get(p, (None, 0))[1]
         merged[comm] = merged.get(comm, 0) + delta
     by_name = sorted(merged.items(), key=lambda kv: -kv[1])[:12]
-    del top
 
     def mean(key):
-        return round(statistics.fmean(r[key] for r in rows), 2)
+        value = statistics.fmean((r[key] for r in rows), weights=weights)
+        # CPU PD time posts on exit. Keep the raw deltas for integration,
+        # but never present an impossible whole-trial residency as a percent.
+        if key in ("deep_e_pct", "deep_p_pct") and not 0 <= value <= 100:
+            return None
+        return round(value, 2)
 
     energy_end = read_int(f"{BAT}/energy_now") / 1e6
     full = read_int(f"{BAT}/energy_full") / 1e6
@@ -276,7 +280,7 @@ def sample_loop(name, duration, interval, until=None):
         "os": "linux",
         "kernel": os.uname().release,
         "started": stamp,
-        "seconds": round(elapsed),
+        "seconds": round(elapsed, 2),
         "on_ac": on_ac,
         "backlight_pct": mean("backlight"),
         "sys_w_mean": sys_w,
@@ -319,8 +323,10 @@ def print_summary(summary, base):
     print(f"  runtime        {s['hours_at_this_load']} h on a full "
           f"{s['energy_full_wh']} Wh")
     print(f"  CPU busy       E {s['cpu_e_pct']}%  P {s['cpu_p_pct']}%")
-    print(f"  deep idle      E {s['deep_idle_e_pct']}%  "
-          f"P {s['deep_idle_p_pct']}%")
+    def residency(key):
+        return f"{s[key]}%" if s[key] is not None else "unavailable"
+    print(f"  deep idle      E {residency('deep_idle_e_pct')}  "
+          f"P {residency('deep_idle_p_pct')}")
     print(f"  interrupts     {s['irq_total_s']}/s (timer {s['timer_irq_s']}, "
           f"IPI call {s['ipi_call_s']}, GPU {s['gpu_irq_s']}, "
           f"display {s['dcp_irq_s']})")
@@ -338,18 +344,28 @@ def cmd_exec(args):
         sys.exit("m2air-bench exec: give a command after --")
     t0 = time.monotonic()
     proc = subprocess.Popen(args.cmd)
+
+    def finished(timeout):
+        try:
+            proc.wait(timeout=timeout)
+            return True
+        except subprocess.TimeoutExpired:
+            return False
+
     summary, base = sample_loop(
-        args.name, 0, args.interval, until=lambda: proc.poll() is not None
+        args.name, 0, args.interval, until=finished
     )
-    summary["command"] = " ".join(args.cmd)
     summary["command_seconds"] = round(time.monotonic() - t0, 1)
-    summary["command_exit"] = proc.returncode
-    summary["energy_j"] = round(summary["sys_w_mean"] * summary["seconds"])
+    summary["command_exit"] = proc.wait()
+    summary["energy_j"] = round(summary["sys_w_mean"] * summary["command_seconds"], 2)
     with open(base + ".json", "w") as f:
         json.dump(summary, f, indent=2)
     print_summary(summary, base)
     print(f"  command        {summary['command_seconds']} s, "
           f"exit {proc.returncode}, about {summary['energy_j']} J")
+
+    if proc.returncode:
+        raise SystemExit(proc.returncode)
 
 
 def hyprctl_dpms(state):
@@ -472,7 +488,12 @@ def main():
     p = sub.add_parser("report", help="markdown table of all runs")
     p.set_defaults(func=cmd_report)
 
+    os.umask(0o077)
     args = ap.parse_args()
+    if hasattr(args, "name") and (not args.name or "/" in args.name or args.name in (".", "..")):
+        ap.error("Use a short scenario label without path components")
+    if getattr(args, "interval", 1) <= 0:
+        ap.error("Sampling interval must be positive")
     if getattr(args, "cmd", None) and args.cmd[0] == "--":
         args.cmd = args.cmd[1:]
     args.func(args)

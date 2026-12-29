@@ -146,6 +146,7 @@
         inherit m2air;
         # Build manually. Do not add experimental kernels to the normal boot closure.
         m2air-normal-ticks = powerTest { normalTicks = true; };
+        m2air-menu-idle = powerTest { menuIdle = true; };
         m2air-lazy-rcu = powerTest { lazyRcu = true; };
         m2air-lazy-normal = powerTest {
           normalTicks = true;

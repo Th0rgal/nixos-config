@@ -39,7 +39,7 @@ give a performance figure (events per second, IOPS) to compare alongside the ene
 
 - **system power**: whole-machine draw from the SMC, valid on AC and on battery.
 - **deep idle E/P**: share of wall time each cluster spent in the `CPU PD` idle state.
-  The efficiency cores sitting near 0% is the main known defect.
+  Check each boot and workload separately before attributing a residency change.
 - **interrupts**: `IPI call` and `timer` rates show what keeps cores awake; `GPU` and
   `display` rates show how often the compositor renders.
 - **top CPU**: per-program CPU over the run, as a percentage of one core.
@@ -127,3 +127,70 @@ generations by system path. Test voluntary suspend only after saving work.
 Keep freeze as the default. Check Aurora issue 7130 before any deep sleep
 experiment, especially with a USB-C display and power attached. Document
 failures, boot IDs and external device state before any upstream report.
+
+## Phase two trials on the J413
+
+Use a quiet session. Keep brightness, keyboard light, radio state, dock,
+power source and test content fixed. Use the same input files on each pass.
+Run A/B then B/A at least three times with a cooldown. Record completed work
+and latency alongside joules. Reject interrupted trials, AC transitions,
+changes in effective profile and thermal throttling. Use generic scenario
+labels only. The Linux benchmark omits command arguments and maps processes
+outside its allowlist to "other". Keep raw results private.
+
+| Trial | Protocol |
+|---|---|
+| Idle | Run `m2air-bench sample idle` after two minutes without input. Repeat separately after automatic blanking. |
+| Reading | Use `m2air-bench sample reading` on a fixed offline document, advancing one page per minute. Test 40%, 60%, 100% in alternating order. |
+| Browsing | Run `m2air-bench sample browsing` over the same cached page sequence and scroll cadence with one browser at a time. |
+| Video | Use `m2air-bench sample video` on the same local ten-minute H.264 clip. Record dropped frames and verify decode path separately. |
+| Coding | Run `m2air-bench sample coding` during the same offline edit, search and diagnostic sequence. Record latency to first diagnostics. |
+| Compilation | Use `m2air-bench exec compile -- nix build --rebuild --no-link --builders "" .#m2air-power` inside Omarchnix after warming inputs. |
+| Missions | Run `m2air-bench sample mission` during an already active mission. Compare visible and hidden windows separately, matching stream and network activity. Do not pause delivery. |
+| Sleep | Save work first. Only with approval, compare three voluntary suspend cycles per dock state, then overnight. Check boot IDs, wake reason, suspend failures and measured discharge in `sudo m2air-sleep history`. |
+
+For local versus configured remote Nix builder crossover, run
+`scripts/m2air-build-trial.sh local 101` and
+`scripts/m2air-build-trial.sh remote 102`. Use a fresh numeric ID for each
+build. Reusing an ID measures a store hit. The synthetic fixed CPU task
+measures dispatch, input transfers and a tiny result. Measure a representative
+real closure and network bytes separately before changing routing.
+Remote trials deliberately fail if no trusted remote builder is available.
+Regular builds retain normal local fallback.
+
+Add `m2air-menu-idle` to the variant loop above to compare menu with TEO.
+For a separate Aurora 7.4 evaluation, use the following build-only command.
+It overrides an entire platform input, so review the closure and unrelated
+driver changes before considering activation.
+
+```bash
+nix build --no-link --no-write-lock-file --print-out-paths \
+  --override-input omarchnix/nixos-aurora github:aurora-silicon/nixos-aurora/1f71e519bc5e8fd99b2ed8d08c3209e0ffc4d8af \
+  .#nixosConfigurations.m2air.config.system.build.toplevel
+```
+
+Check `/sys/power/mem_sleep`, the device tree and the bound apple-sleep
+driver before testing. A kernel config flag alone does not establish support.
+Never force deep mode as a workaround for missing device support.
+
+### Temporary profile trial
+
+Run `python3 scripts/m2air-adaptive.py` for one read-only recommendation.
+Use `--apply --minutes 10` for a supervised trial starting in Balanced on
+battery. The trial uses only the existing profile writer and is not installed
+as another daemon. After a quiet two-minute window it tries Saver, or
+Endurance at 27–40% charge, on fixed-online M2 systems only. A load burst
+returns to Balanced on the next sample. Charging, stale data, manual changes
+or the low-charge band end the trial. It does not change saved preferences.
+Keep it in the foreground. Ctrl-C restores Balanced if the trial still owns
+the active profile. After an abnormal termination run
+`omarchy-powerprofiles-set --ephemeral battery balanced` if needed.
+These thresholds are experimental. Measure responsiveness before promotion.
+
+Run `python3 scripts/m2air-sleep-check.py` before a kernel trial. It compares
+the booted J413 DTBs with the live tree, driver binding and supported modes.
+An optional privileged read can compare the ESP boot.bin with the booted
+generation's packaged Stage 2. A null result means unavailable. A mismatch
+can reflect a deliberately retained image. It does not prove which firmware
+or device tree the bootloader selected. Never write the ESP from this test.
+See Omarchnix DR-19 and the M2 recovery runbook before any Stage 2 change.
