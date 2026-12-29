@@ -256,23 +256,20 @@ def sample_loop(name, duration, interval, until=None):
 
     elapsed = time.monotonic() - start
     procs1 = proc_times()
-    top = sorted(
-        (
-            (procs1[p][1] - procs0.get(p, (None, 0))[1], procs1[p][0])
-            for p in procs1
-        ),
-        reverse=True,
-    )[:12]
     # Merge processes sharing a name so helper swarms show as one line.
     merged = {}
     for p, (comm, ticks) in procs1.items():
         delta = ticks - procs0.get(p, (None, 0))[1]
         merged[comm] = merged.get(comm, 0) + delta
     by_name = sorted(merged.items(), key=lambda kv: -kv[1])[:12]
-    del top
 
     def mean(key):
-        return round(statistics.fmean((r[key] for r in rows), weights=weights), 2)
+        value = statistics.fmean((r[key] for r in rows), weights=weights)
+        # CPU PD time posts on exit. Keep the raw deltas for integration,
+        # but never present an impossible whole-trial residency as a percent.
+        if key in ("deep_e_pct", "deep_p_pct") and not 0 <= value <= 100:
+            return None
+        return round(value, 2)
 
     energy_end = read_int(f"{BAT}/energy_now") / 1e6
     full = read_int(f"{BAT}/energy_full") / 1e6
@@ -326,8 +323,10 @@ def print_summary(summary, base):
     print(f"  runtime        {s['hours_at_this_load']} h on a full "
           f"{s['energy_full_wh']} Wh")
     print(f"  CPU busy       E {s['cpu_e_pct']}%  P {s['cpu_p_pct']}%")
-    print(f"  deep idle      E {s['deep_idle_e_pct']}%  "
-          f"P {s['deep_idle_p_pct']}%")
+    def residency(key):
+        return f"{s[key]}%" if s[key] is not None else "unavailable"
+    print(f"  deep idle      E {residency('deep_idle_e_pct')}  "
+          f"P {residency('deep_idle_p_pct')}")
     print(f"  interrupts     {s['irq_total_s']}/s (timer {s['timer_irq_s']}, "
           f"IPI call {s['ipi_call_s']}, GPU {s['gpu_irq_s']}, "
           f"display {s['dcp_irq_s']})")
@@ -352,6 +351,7 @@ def cmd_exec(args):
             return True
         except subprocess.TimeoutExpired:
             return False
+
     summary, base = sample_loop(
         args.name, 0, args.interval, until=finished
     )
