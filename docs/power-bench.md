@@ -186,3 +186,11 @@ Keep it in the foreground. Ctrl-C restores Balanced if the trial still owns
 the active profile. After an abnormal termination run
 `omarchy-powerprofiles-set --ephemeral battery balanced` if needed.
 These thresholds are experimental. Measure responsiveness before promotion.
+
+Run `python3 scripts/m2air-sleep-check.py` before a kernel trial. It compares
+the booted J413 DTBs with the live tree, driver binding and supported modes.
+An optional privileged read can compare the ESP boot.bin with the booted
+generation's packaged Stage 2. A null result means unavailable. A mismatch
+can reflect a deliberately retained image. It does not prove which firmware
+or device tree the bootloader selected. Never write the ESP from this test.
+See Omarchnix DR-19 and the M2 recovery runbook before any Stage 2 change.
