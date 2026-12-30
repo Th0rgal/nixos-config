@@ -23,7 +23,7 @@ let
 
   modulePackage = pkgs.stdenvNoCC.mkDerivation {
     pname = "razr-android-module";
-    version = "1.2.3";
+    version = "1.2.4";
     dontUnpack = true;
     preferLocalBuild = true;
 
@@ -47,10 +47,10 @@ let
       cat > "$mod/module.prop" <<'EOF'
       id=razr-omarchnix
       name=Razr 60 Ultra — Omarchnix Fonts, Keymaps & Tweaks
-      version=1.2.3
-      versionCode=123
+      version=1.2.4
+      versionCode=124
       author=thomas
-      description=Declarative Nix-built KernelSU-Next/Magisk module adding Omarchnix fonts (IBM Plex Sans, Michelangelus, Lilex), left AI key -> F13 remap, KernelSU App Profiles, Scribe NPU sepolicy, and Monolith hooks.
+      description=Declarative Nix-built KernelSU-Next/Magisk module adding Omarchnix fonts (IBM Plex Sans, Michelangelus, Lilex), left AI key -> F13 remap, Android-host lean-infer (:8090), KernelSU App Profiles, Scribe NPU sepolicy, and Monolith hooks.
       EOF
       sed -i 's/^      //' "$mod/module.prop"
 
@@ -60,6 +60,7 @@ let
       cp "${./boot-completed.sh}" "$mod/boot-completed.sh"
       cp "${./font-mount-watch.sh}" "$mod/font-mount-watch.sh"
       cp "${./service.sh}" "$mod/service.sh"
+      cp "${../linfer-razr-ctl.sh}" "$mod/linfer-razr-ctl.sh"
       cp "${./debloat.txt}" "$mod/debloat.txt"
       cp "${./monolith-cover-watch.sh}" "$mod/monolith-cover-watch.sh"
       cp "${./monolith-hook-watch.sh}" "$mod/monolith-hook-watch.sh"
@@ -111,6 +112,7 @@ let
       chmod -R a+rX "$mod"
       chmod 0755 \
         "$mod/service.sh" \
+        "$mod/linfer-razr-ctl.sh" \
         "$mod/post-fs-data.sh" \
         "$mod/boot-completed.sh" \
         "$mod/font-mount-watch.sh" \
@@ -169,7 +171,7 @@ let
 
       echo "Deploying razr-omarchnix module from ${modulePackage}/module ..."
       tar -C "${modulePackage}/module" -cf - . \
-        | adb shell "su -c 'rm -rf /data/adb/modules/razr-omarchnix && mkdir -p /data/adb/modules/razr-omarchnix && tar -C /data/adb/modules/razr-omarchnix -xf - && chown -R root:root /data/adb/modules/razr-omarchnix && chmod 0755 /data/adb/modules/razr-omarchnix/service.sh /data/adb/modules/razr-omarchnix/post-fs-data.sh /data/adb/modules/razr-omarchnix/boot-completed.sh /data/adb/modules/razr-omarchnix/font-mount-watch.sh /data/adb/modules/razr-omarchnix/ksu-profiles.sh /data/adb/modules/razr-omarchnix/monolith-cover-watch.sh /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh && chcon -R u:object_r:system_file:s0 /data/adb/modules/razr-omarchnix/system 2>/dev/null || true; [ -d /data/adb/modules/razr-ai-key ] && touch /data/adb/modules/razr-ai-key/disable || true'"
+        | adb shell "su -c 'rm -rf /data/adb/modules/razr-omarchnix && mkdir -p /data/adb/modules/razr-omarchnix && tar -C /data/adb/modules/razr-omarchnix -xf - && chown -R root:root /data/adb/modules/razr-omarchnix && chmod 0755 /data/adb/modules/razr-omarchnix/service.sh /data/adb/modules/razr-omarchnix/linfer-razr-ctl.sh /data/adb/modules/razr-omarchnix/post-fs-data.sh /data/adb/modules/razr-omarchnix/boot-completed.sh /data/adb/modules/razr-omarchnix/font-mount-watch.sh /data/adb/modules/razr-omarchnix/ksu-profiles.sh /data/adb/modules/razr-omarchnix/monolith-cover-watch.sh /data/adb/modules/razr-omarchnix/monolith-hook-watch.sh && chcon -R u:object_r:system_file:s0 /data/adb/modules/razr-omarchnix/system 2>/dev/null || true; [ -d /data/adb/modules/razr-ai-key ] && touch /data/adb/modules/razr-ai-key/disable || true'"
 
       echo "Installed to /data/adb/modules/razr-omarchnix."
 

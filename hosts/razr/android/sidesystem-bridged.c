@@ -14,6 +14,9 @@
  *   CHARGE_CAP_SET <off|0|60..100>
  *   CHARGE_CAP_GET
  *   HINGE_GET
+ *   LINFER_START
+ *   LINFER_STOP
+ *   LINFER_STATUS
  *   BONSAI_START [npu|vulkan]
  *   BONSAI_STOP
  *   BONSAI_STATUS
@@ -347,6 +350,47 @@ static void check_legacy_bio_resp(void) {
     }
 }
 
+static const char *resolve_linfer_ctl(void) {
+    static const char *const candidates[] = {
+        "/data/local/linfer/bin/linfer-razr-ctl.sh",
+        "/data/adb/modules/razr-omarchnix/linfer-razr-ctl.sh",
+        NULL
+    };
+    if (access("/data/local/linfer/bin/linfer-razrd", X_OK) != 0) {
+        return NULL;
+    }
+    for (int i = 0; candidates[i]; i++) {
+        if (access(candidates[i], R_OK) == 0) {
+            return candidates[i];
+        }
+    }
+    return NULL;
+}
+
+static int run_sh_script_sync(const char *script, const char *arg1, const char *arg2) {
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_RDWR);
+        if (devnull >= 0) {
+            dup2(devnull, STDIN_FILENO);
+            dup2(devnull, STDOUT_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            if (devnull > 2) close(devnull);
+        }
+        const char *sh_bin = (access("/system/bin/sh", X_OK) == 0) ? "/system/bin/sh" : "/bin/sh";
+        if (arg2) {
+            execl(sh_bin, "sh", script, arg1, arg2, (char *)NULL);
+        } else {
+            execl(sh_bin, "sh", script, arg1, (char *)NULL);
+        }
+        _exit(127);
+    }
+    int st = 0;
+    if (waitpid(pid, &st, 0) < 0) return -1;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
 /* ---------------- Command Dispatcher ---------------- */
 static void handle_client(int fd) {
     char buf[2048];
@@ -477,6 +521,40 @@ static void handle_client(int fd) {
         return;
     }
 
+    if (strcmp(buf, "LINFER_START") == 0) {
+        const char *ctl = resolve_linfer_ctl();
+        if (!ctl) {
+            send_line(fd, "ERR linfer_not_installed");
+            close(fd);
+            return;
+        }
+        int rc = run_sh_script_sync(ctl, "start", NULL);
+        send_line(fd, (rc == 0) ? "OK" : "ERR linfer_start_failed");
+        close(fd);
+        return;
+    }
+
+    if (strcmp(buf, "LINFER_STOP") == 0) {
+        const char *ctl = resolve_linfer_ctl();
+        if (!ctl) {
+            send_line(fd, "OK");
+            close(fd);
+            return;
+        }
+        (void)run_sh_script_sync(ctl, "stop", NULL);
+        send_line(fd, "OK");
+        close(fd);
+        return;
+    }
+
+    if (strcmp(buf, "LINFER_STATUS") == 0) {
+        const char *ctl = resolve_linfer_ctl();
+        int rc = ctl ? run_sh_script_sync(ctl, "status", NULL) : -1;
+        send_line(fd, (rc == 0) ? "OK running" : "OK stopped");
+        close(fd);
+        return;
+    }
+
     if (strncmp(buf, "BONSAI_START", 12) == 0 && (buf[12] == '\0' || buf[12] == ' ')) {
         const char *mode = (buf[12] == ' ' && buf[13] != '\0') ? (buf + 13) : "npu";
         if (strcmp(mode, "npu") != 0 && strcmp(mode, "vulkan") != 0) {
@@ -484,14 +562,11 @@ static void handle_client(int fd) {
             close(fd);
             return;
         }
-        pid_t pid = fork();
-        if (pid == 0) {
-            execl("/system/bin/sh", "sh", "/data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh", "start", mode, (char *)NULL);
-            _exit(127);
-        }
-        if (pid > 0) {
-            int st = 0;
-            (void)waitpid(pid, &st, 0);
+        const char *linfer_ctl = resolve_linfer_ctl();
+        if (linfer_ctl) {
+            (void)run_sh_script_sync(linfer_ctl, "start", NULL);
+        } else {
+            (void)run_sh_script_sync("/data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh", "start", mode);
         }
         send_line(fd, "OK");
         close(fd);
@@ -499,14 +574,11 @@ static void handle_client(int fd) {
     }
 
     if (strcmp(buf, "BONSAI_STOP") == 0) {
-        pid_t pid = fork();
-        if (pid == 0) {
-            execl("/system/bin/sh", "sh", "/data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh", "stop", (char *)NULL);
-            _exit(127);
-        }
-        if (pid > 0) {
-            int st = 0;
-            (void)waitpid(pid, &st, 0);
+        const char *linfer_ctl = resolve_linfer_ctl();
+        if (linfer_ctl) {
+            (void)run_sh_script_sync(linfer_ctl, "stop", NULL);
+        } else {
+            (void)run_sh_script_sync("/data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh", "stop", NULL);
         }
         send_line(fd, "OK");
         close(fd);
@@ -514,7 +586,10 @@ static void handle_client(int fd) {
     }
 
     if (strcmp(buf, "BONSAI_STATUS") == 0) {
-        int rc = system("/system/bin/sh /data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh status >/dev/null 2>&1");
+        const char *linfer_ctl = resolve_linfer_ctl();
+        int rc = linfer_ctl
+            ? run_sh_script_sync(linfer_ctl, "status", NULL)
+            : run_sh_script_sync("/data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh", "status", NULL);
         send_line(fd, (rc == 0) ? "OK running" : "OK stopped");
         close(fd);
         return;

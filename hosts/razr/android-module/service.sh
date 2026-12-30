@@ -152,6 +152,16 @@ echo 60 > /proc/sys/vm/swappiness 2>/dev/null || true
 echo 75 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
 echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
 
+# Start Android-host lean-infer (:8090, --lazy-load --idle-unload-sec 180, 0 MiB idle model RAM)
+# directly on Android without booting the SideSystem NixOS container.
+if [ -x /data/local/linfer/bin/linfer-razrd ]; then
+  if [ -f "$MODDIR/linfer-razr-ctl.sh" ]; then
+    sh "$MODDIR/linfer-razr-ctl.sh" start >/dev/null 2>&1 || true
+  elif [ -x /data/local/linfer/bin/linfer-razr-ctl.sh ]; then
+    sh /data/local/linfer/bin/linfer-razr-ctl.sh start >/dev/null 2>&1 || true
+  fi
+fi
+
 # Apply safe, reversible debloat list (carrier bloat, telemetry, demo, live wallpapers).
 if [ -f "$MODDIR/debloat.txt" ]; then
   while IFS= read -r pkg; do

@@ -30,14 +30,18 @@ let
   target = "sidesystem-services.target";
 
   # System services that used to be `wantedBy = [ "multi-user.target" ]`.
-  onDemandServices = [
-    (if config.services.lean-infer.enable or false then "lean-infer" else "bonsai-proxy")
-    "orb-core-local"
-    "orb-node"
-    "sidesystem-upowerd"
-    "sidesystem-fprintd"
-    "sidesystem-fido2"
-  ];
+  useContainerLinfer = config.services.lean-infer.enable or false;
+  useBonsaiProxy = (config.services.bonsai-proxy.enable or false) && !useContainerLinfer;
+  onDemandServices =
+    lib.optional useContainerLinfer "lean-infer"
+    ++ lib.optional useBonsaiProxy "bonsai-proxy"
+    ++ [
+      "orb-core-local"
+      "orb-node"
+      "sidesystem-upowerd"
+      "sidesystem-fprintd"
+      "sidesystem-fido2"
+    ];
 
   # Home Manager user services that used to be `WantedBy = [ "default.target" ]`
   # (they ran from the lingered user session even with no desktop).
