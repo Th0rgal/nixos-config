@@ -60,10 +60,18 @@
       sunshine
       wayvnc
     ]
-    ++ lib.optionals (!(config.services.lean-infer.enable or false)) [
-      # Local Adreno 830 Vulkan LLM inference
-      (llama-cpp.override { vulkanSupport = true; })
-    ];
+    ++
+      lib.optionals
+        (
+          !(
+            (config.services.lean-infer.enable or false)
+            || (config.services.razr.androidHostLinfer.enable or false)
+          )
+        )
+        [
+          # Local Adreno 830 Vulkan LLM inference
+          (llama-cpp.override { vulkanSupport = true; })
+        ];
 
   # First-install release of this host's state. Never bump it to "upgrade"; it only
   # changes when the machine is reinstalled.

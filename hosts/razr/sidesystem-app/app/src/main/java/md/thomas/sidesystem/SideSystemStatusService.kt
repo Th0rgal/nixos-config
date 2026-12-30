@@ -75,8 +75,11 @@ class SideSystemStatusService : Service() {
             ACTION_PAUSE_NPU -> {
                 scope.launch {
                     runCatching {
-                        ProcessBuilder("su", "-c", "/data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh stop")
-                            .start().waitFor()
+                        ProcessBuilder(
+                            "su",
+                            "-c",
+                            "if [ -x /data/local/linfer/bin/linfer-razr-ctl.sh ]; then sh /data/local/linfer/bin/linfer-razr-ctl.sh restart; else /data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh stop; fi"
+                        ).start().waitFor()
                     }
                     updateNotification("NPU paused · model unloaded")
                 }
@@ -85,8 +88,11 @@ class SideSystemStatusService : Service() {
             ACTION_STOP_ALL -> {
                 scope.launch {
                     runCatching {
-                        ProcessBuilder("su", "-c", "/data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh stop; /data/local/nixos/bin/sidesystem-ctl container stop")
-                            .start().waitFor()
+                        ProcessBuilder(
+                            "su",
+                            "-c",
+                            "/data/local/tmp/bonsai-shootout/bonsai-backend-ctl.sh stop >/dev/null 2>&1 || true; /data/local/nixos/bin/sidesystem-ctl container stop"
+                        ).start().waitFor()
                     }
                     SideSystemTileService.requestTileUpdate(this@SideSystemStatusService)
                     stopSelf()

@@ -705,12 +705,7 @@ services_start() {
     # once something is listening).
     user_session_start
     user_systemctl start sidesystem-services.target >/dev/null 2>&1 || true
-    i=0
-    while [ "$i" -lt 20 ] && ! bonsai_proxy_listening; do
-        sleep 0.25
-        i=$((i + 1))
-    done
-    ensure_bonsai_proxy >/dev/null 2>&1 || true
+    ensure_local_inference >/dev/null 2>&1 || true
     (cmd_orb_locald start >/dev/null 2>&1 || true) &
     log "On-demand services started."
 }
@@ -2035,6 +2030,177 @@ bonsai_proxy_listening() {
     ss -tln 2>/dev/null | grep -q ":8090 "
 }
 
+resolve_host_linfer_ctl() {
+    for cand in \
+        "${LINFER_HOST_CTL:-}" \
+        /data/local/linfer/bin/linfer-razr-ctl.sh \
+        /data/adb/modules/razr-omarchnix/linfer-razr-ctl.sh \
+        "${BASE_DIR}/bin/linfer-razr-ctl.sh"; do
+        [ -n "$cand" ] && [ -f "$cand" ] && { printf '%s\n' "$cand"; return 0; }
+    done
+    return 1
+}
+
+cmd_linfer() {
+    sub="${1:-status}"
+    ctl="$(resolve_host_linfer_ctl || true)"
+    if [ -z "$ctl" ]; then
+        die "Android-host linfer-razr-ctl.sh not installed under /data/local/linfer/bin/"
+    fi
+    sh_bin="/system/bin/sh"
+    [ -x "$sh_bin" ] || sh_bin="/bin/sh"
+    "$sh_bin" "$ctl" "$sub"
+}
+
+ensure_local_inference() {
+    if bonsai_proxy_listening; then
+        return 0
+    fi
+    host_daemon="${LINFER_DAEMON_BIN:-/data/local/linfer/bin/linfer-razrd}"
+    ctl="$(resolve_host_linfer_ctl || true)"
+    if [ -x "$host_daemon" ] && [ -n "$ctl" ]; then
+        sh_bin="/system/bin/sh"
+        [ -x "$sh_bin" ] || sh_bin="/bin/sh"
+        "$sh_bin" "$ctl" start >/dev/null 2>&1 || true
+        i=0
+        while [ "$i" -lt 15 ] && ! bonsai_proxy_listening; do
+            sleep 0.2 2>/dev/null || sleep 1
+            i=$((i + 1))
+        done
+        bonsai_proxy_listening && return 0
+    fi
+    ensure_bonsai_proxy
+}
+
+sync_local_coding_providers() {
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c 'cat > /tmp/sidesystem-sync-local-providers.py' <<'PYEOF'
+import json
+import os
+import pathlib
+import tempfile
+
+home = pathlib.Path.home()
+marker = pathlib.Path("/etc/sidesystem/lean-infer")
+model_id = "qwen4-35b-a3b-heretic-v3"
+if marker.is_file():
+    try:
+        txt = marker.read_text(encoding="utf-8").strip()
+        if txt:
+            model_id = txt
+    except OSError:
+        pass
+model_name = (
+    "Qwen4 35B Heretic-v3 lean-infer"
+    if model_id == "qwen4-35b-a3b-heretic-v3"
+    else "Qwen4 35B A3B lean-infer"
+)
+
+
+def write_atomic(path: pathlib.Path, obj: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f"{path.name}.", dir=str(path.parent))
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(obj, fh, indent=2)
+            fh.write("\n")
+        os.replace(tmp, str(path))
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def load_dict(path: pathlib.Path) -> dict:
+    if path.is_file() and not path.is_symlink():
+        try:
+            d = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(d, dict):
+                return d
+        except Exception:
+            pass
+    return {}
+
+
+oc_path = home / ".config" / "opencode" / "opencode.json"
+oc = load_dict(oc_path)
+oc["$schema"] = "https://opencode.ai/config.json"
+oc["update"] = "disable"
+providers = oc.get("providers")
+if not isinstance(providers, dict):
+    providers = {}
+providers["bonsai-local"] = {
+    "name": "Local lean-infer NPU",
+    "package": "@opencode/ai/providers/openai-compatible",
+    "settings": {
+        "baseURL": "http://127.0.0.1:8090/v1",
+        "apiKey": "local-npu",
+    },
+    "models": {
+        model_id: {
+            "name": f"{model_name} (Local NPU)",
+            "limit": {"context": 6144, "output": 1536},
+        },
+    },
+}
+oc["providers"] = providers
+if not oc.get("model") or str(oc.get("model", "")).startswith("bonsai-local/"):
+    oc["model"] = f"bonsai-local/{model_id}"
+write_atomic(oc_path, oc)
+
+pi_dir = home / ".pi" / "agent"
+pi_dir.mkdir(parents=True, exist_ok=True)
+os.chmod(pi_dir, 0o700)
+models_path = pi_dir / "models.json"
+pm = load_dict(models_path)
+p_prov = pm.get("providers")
+if not isinstance(p_prov, dict):
+    p_prov = {}
+p_prov["bonsai-local"] = {
+    "baseUrl": "http://127.0.0.1:8090/v1",
+    "api": "openai-completions",
+    "apiKey": "bonsai-local",
+    "compat": {
+        "supportsDeveloperRole": False,
+        "supportsReasoningEffort": False,
+    },
+    "models": [
+        {
+            "id": model_id,
+            "name": f"{model_name} (Local NPU)",
+            "reasoning": False,
+            "input": ["text"],
+            "contextWindow": 6144,
+            "maxTokens": 1536,
+        },
+    ],
+}
+pm["providers"] = p_prov
+write_atomic(models_path, pm)
+
+settings_path = pi_dir / "settings.json"
+ps = load_dict(settings_path)
+if ps.get("defaultProvider") in (None, "bonsai-local") and ps.get("defaultModel") in (
+    None,
+    "ternary-bonsai-2.5-27b",
+    "qwen4-35b-a3b-tri",
+    "qwen4-35b-a3b-linfer",
+    "qwen4-35b-a3b-heretic-v3",
+):
+    ps["defaultProvider"] = "bonsai-local"
+    ps["defaultModel"] = model_id
+ps.setdefault("defaultProvider", "bonsai-local")
+ps.setdefault("defaultModel", model_id)
+ps.setdefault("defaultThinkingLevel", "off")
+ps["checkForUpdates"] = False
+write_atomic(settings_path, ps)
+PYEOF
+    "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /run/current-system/sw/bin/su - "$CONTAINER_USER" -s /bin/sh -c \
+        'PYBIN="$(command -v python3 2>/dev/null || ls -1 /nix/store/*-python3-3.*/bin/python3 2>/dev/null | grep -v -- "-env/" | head -n 1)"; [ -n "$PYBIN" ] && [ -x "$PYBIN" ] && "$PYBIN" /tmp/sidesystem-sync-local-providers.py' >/dev/null 2>&1 || true
+}
+
 ensure_bonsai_proxy() {
     # Never race a loading lean-infer unit for :8090. Require positive
     # confirmation of a legacy generation even if the container probe fails.
@@ -2077,7 +2243,8 @@ cmd_orb_locald() {
                 cmd_container_start
                 sleep 2
             fi
-            ensure_bonsai_proxy
+            ensure_local_inference
+            sync_local_coding_providers
             if ! orb_locald_listening; then
                 log "Starting headless orb-locald inside '${CONTAINER_NAME}' on 127.0.0.1:${ORB_LOCALD_PORT}..."
                 "$DROIDSPACES_BIN" --name="$CONTAINER_NAME" run /bin/sh -c 'cat > /tmp/sidesystem-orb-locald-start.sh && chmod 755 /tmp/sidesystem-orb-locald-start.sh' <<'LDEOF'
@@ -2163,6 +2330,7 @@ Commands:
   mesh <status|up|down|reconnect|roam>       Manage Lean-Mesh WireGuard & Android netd bypass rules
   clipboard <set <base64-text>|get>          Bridge Android clipboard with Wayland
   backup now                                 Trigger razr-restic backup in background
+  linfer <start|stop|restart|status|health>  Manage Android-host lean-infer (:8090, 0 MiB idle)
   orb-locald <start|stop|status>             Manage headless Orb local daemon (no desktop needed)
   logs                                       Show last 60 lines of container/Hyprland/wayvnc logs
 EOF
@@ -2188,6 +2356,7 @@ main() {
         mesh)       cmd_mesh "$@" ;;
         clipboard)  cmd_clipboard "$@" ;;
         backup)     cmd_backup "$@" ;;
+        linfer)     cmd_linfer "$@" ;;
         orb-locald) cmd_orb_locald "$@" ;;
         logs)       cmd_logs "$@" ;;
         -h|--help|"") usage ;;

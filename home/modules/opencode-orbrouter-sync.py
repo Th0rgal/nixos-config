@@ -148,9 +148,20 @@ if discovered:
 existing["$schema"] = "https://opencode.ai/config.json"
 existing["update"] = "disable"
 hostname = (socket.gethostname() or "").strip().lower()
-linfer = hostname == "razr" and pathlib.Path("/etc/sidesystem/lean-infer").is_file()
-local_id = "qwen4-35b-a3b-linfer" if linfer else "qwen4-35b-a3b-tri"
-local_name = "Qwen4 35B A3B lean-infer" if linfer else "Qwen4 35B A3B Tri-Engine"
+marker_path = pathlib.Path("/etc/sidesystem/lean-infer")
+linfer = hostname == "razr" and marker_path.is_file()
+marker_model = ""
+if linfer:
+    try:
+        marker_model = marker_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        marker_model = ""
+local_id = (marker_model or "qwen4-35b-a3b-heretic-v3") if linfer else "qwen4-35b-a3b-tri"
+local_name = (
+    "Qwen4 35B Heretic-v3 lean-infer"
+    if local_id == "qwen4-35b-a3b-heretic-v3"
+    else ("Qwen4 35B A3B lean-infer" if linfer else "Qwen4 35B A3B Tri-Engine")
+)
 local_npu_present = hostname == "razr"
 if not local_npu_present:
     try:

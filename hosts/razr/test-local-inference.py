@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as tmp:
     settings = home / ".pi/agent/settings.json"
     for enabled in (False, True, True, False):
         sync(home, enabled)
-        model = "qwen4-35b-a3b-linfer" if enabled else "qwen4-35b-a3b-tri"
+        model = "qwen4-35b-a3b-heretic-v3" if enabled else "qwen4-35b-a3b-tri"
         pi = json.loads((settings.parent / "models.json").read_text())
         oc = json.loads((home / ".config/opencode/opencode.json").read_text())
         assert pi["providers"]["bonsai-local"]["models"][0]["id"] == model
