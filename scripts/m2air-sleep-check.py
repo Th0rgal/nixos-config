@@ -4,6 +4,24 @@ from pathlib import Path
 import re
 
 
+def stage2_info(tree, boot, image):
+    # The live tree describes the last boot. The ESP can change afterwards.
+    try:
+        version = (tree / "chosen/asahi,m1n1-stage2-version").read_bytes().rstrip(b"\0")
+    except OSError:
+        version = b""
+    live = version.decode("ascii") if re.fullmatch(rb"[A-Za-z0-9._+-]{1,48}", version) else None
+    markers = set(re.findall(rb"##aura_ver##([A-Za-z0-9._+-]{1,48})\x00", image))
+    packaged = markers.pop().decode("ascii") if len(markers) == 1 else None
+    embedded = {}
+    for dtb in (boot / "dtbs/apple").glob("t8112-j413*.dtb"):
+        data = dtb.read_bytes()
+        embedded[dtb.name] = bool(data) and data in image
+    return dict(live_stage2=live, packaged_stage2=packaged,
+                stage2_version_mismatch=live != packaged if live and packaged else None,
+                packaged_stage2_contains_dtb=embedded)
+
+
 def check(root):
     tree = root / "sys/firmware/devicetree/base"
     compat = b"apple,t8112-sleep"
@@ -31,9 +49,9 @@ def check(root):
                           installer.read_text(), re.M)
         if match:
             try:
-                result["esp_matches_packaged_stage2"] = (
-                    (root / "boot/m1n1/boot.bin").read_bytes() ==
-                    (root / match[1][1:] / "boot.bin").read_bytes())
+                image = (root / match[1][1:] / "boot.bin").read_bytes()
+                result.update(stage2_info(tree, boot, image))
+                result["esp_matches_packaged_stage2"] = (root / "boot/m1n1/boot.bin").read_bytes() == image
             except OSError:
                 pass
     return result

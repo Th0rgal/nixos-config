@@ -289,3 +289,13 @@ Reject mixed power states and failed or interrupted runs. Link counter deltas
 include other network traffic. Neither those nor closure sizes measure
 the exact stream sent by Nix. Avoid extrapolating from a tiny cached output
 to a cold system rebuild.
+
+### Stage 2 provenance
+
+`python3 scripts/m2air-sleep-check.py` compares the live chosen stage 2
+property with the unique Aura marker in the booted package and checks
+for exact J413 DTB bytes in that package. Missing or ambiguous versions
+are unknown. The loaded version, packaged image and current ESP contents
+are three distinct observations. An unreadable ESP is unknown. A mismatch
+is a reason to arrange a supervised firmware review and recovery plan.
+Do not automatically replace boot.bin or enable deep sleep.
