@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import signal
 import time
 
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
@@ -17,14 +18,18 @@ def decide(rows, now, current):
     # without a continuous recent discharging window.
     if not rows or now - rows[-1][0] > 45 or rows[-1][0] > now:
         return None
+    if rows[-1][7] != current or current not in ("balanced", "power-saver", "endurance"):
+        return None
     if any(ac != 0 or pct is None or pct <= 26 or status != "Discharging"
            for _, _, ac, pct, _, _, _, _, status in rows):
         return None
     if any(dt <= 0 or dt > 45 or None in (e, p, gpu)
            for _, dt, _, _, e, p, gpu, profile, _ in rows):
         return "balanced"
-    if rows[-1][7] != current:
-        return None
+    # A missing sample and an overlapping one can cancel in a span total.
+    if any(b[0] <= a[0] or abs(b[0] - a[0] - b[1]) > 2
+           for a, b in zip(rows, rows[1:])):
+        return "balanced"
     duration = sum(r[1] for r in rows)
     if duration < 90 or abs(rows[-1][0] - rows[0][0] + rows[0][1] - duration) > 3:
         return "balanced"
@@ -32,7 +37,9 @@ def decide(rows, now, current):
     if any(e >= 45 or p >= 15 or gpu >= 25 for _, _, _, _, e, p, gpu, _, _ in rows):
         return "balanced"
     if all(e < 20 and p < 6 and gpu < 10 for _, _, _, _, e, p, gpu, _, _ in rows):
-        return "endurance" if rows[-1][3] <= 40 else "power-saver"
+        # Do not toggle repeatedly on a noisy gauge near 40%.
+        threshold = 43 if current == "endurance" else 40
+        return "endurance" if rows[-1][3] <= threshold else "power-saver"
     return "balanced" if current == "balanced" else "power-saver"
 
 
@@ -55,6 +62,10 @@ def set_profile(profile):
                    check=True, timeout=30)
 
 
+def interrupted(signum, frame):
+    raise KeyboardInterrupt
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, choices=range(1, 61), default=10, metavar="1..60")
@@ -64,9 +75,12 @@ def main():
     if start["source"] != "battery" or start["hotplug"] or start["effective"] != "balanced":
         print("Skipped. Requires Balanced battery with all cores fixed online.")
         return
+    if args.apply:
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, interrupted)
     pref = PREF.stat().st_mtime_ns
     expected = "balanced"
-    end = time.monotonic() + args.minutes * 60
+    end = time.clock_gettime(time.CLOCK_BOOTTIME) + args.minutes * 60
 
     def owns():
         actual = status()
@@ -74,7 +88,7 @@ def main():
                 and PREF.stat().st_mtime_ns == pref)
 
     try:
-        while time.monotonic() < end and owns():
+        while time.clock_gettime(time.CLOCK_BOOTTIME) < end and owns():
             now = time.time()
             desired = decide(recent(now), now, expected)
             print(expected, "→", desired or "stop", flush=True)
@@ -83,7 +97,7 @@ def main():
             if desired != expected and owns():
                 set_profile(desired)
                 expected = desired
-            time.sleep(min(30, max(0, end - time.monotonic())))
+            time.sleep(min(30, max(0, end - time.clock_gettime(time.CLOCK_BOOTTIME))))
     finally:
         if expected != "balanced" and owns():
             set_profile("balanced")
