@@ -90,6 +90,12 @@ jobs:
             extra-trusted-public-keys = ${{ vars.NIX_EXTRA_PUBLIC_KEY }}
       - uses: DeterminateSystems/magic-nix-cache-action@v15
         if: runner.environment != 'self-hosted'
+      - name: Check M2 power policy, display trials and sleep preflight fixtures
+        if: matrix.arch == 'x86_64'
+        run: |
+          for test in scripts/test-m2air-*.py; do
+            python3 -B "$test"
+          done
       - name: Check desktop launcher ownership guard
         run: bash ci/test-desktop-launchers.sh
       - name: Check Orb rebuild pinning
