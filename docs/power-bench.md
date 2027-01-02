@@ -194,3 +194,98 @@ generation's packaged Stage 2. A null result means unavailable. A mismatch
 can reflect a deliberately retained image. It does not prove which firmware
 or device tree the bootloader selected. Never write the ESP from this test.
 See Omarchnix DR-19 and the M2 recovery runbook before any Stage 2 change.
+
+## Phase three controlled display trials
+
+Use the Phase 3 collector. Earlier records lack USB and keyboard state
+and are ineligible. Run from this checkout. Previewing a randomized order
+or running the synthetic tests leaves the display alone.
+
+```bash
+python3 scripts/m2air-trials.py curve
+python3 scripts/test-m2air-trials.py
+```
+
+Reserve a supervised window of at least 32 minutes. Wait for a session
+with no USB peripherals or power export, one lit internal display and
+stable discharge or AC at the charge cap. Keep ambient light, keyboard
+brightness, profile and radios fixed. Use a static screen. Close no active
+work for the trial. Postpone it if CPU, GPU or network load is changing.
+
+Only after coordinating the sweep, record `m2air-light status` and the
+current brightness. Select `m2air-light manual` and
+`m2air-light keyboard-manual`. Wait 90 seconds for stable telemetry.
+Use a private directory outside the checkout for the report.
+
+```bash
+umask 077
+mkdir -p ~/.local/state/m2air-trials
+python3 scripts/m2air-trials.py curve --apply > ~/.local/state/m2air-trials/curve-$(date +%s).json
+```
+
+Enter confirms each 90-second step. Do not queue keypresses. The panel
+visits 10, 20, 30, 40, 60, 80 and 100% in shuffled order for three rounds.
+The first 15 seconds of each step settle before measurement. Ctrl-C stops
+the sweep. The script restores the initial level while it still owns the
+lit panel and yields to idle dimming and outside changes. It never inhibits
+locking or sleep. After an interruption check brightness manually. Restore
+only previously automatic channels with `m2air-light auto` and/or
+`m2air-light keyboard-auto`.
+
+Each curve entry reports whole-system watts and its paired difference
+from 10% in the same round. The script rejects unmatched heatpipe and GPU
+power, CPU activity, battery temperatures or changing controls. These
+checks reduce confounding but cannot isolate a physical panel rail.
+Do not add heatpipe and GPU readings or subtract them from system power.
+Rerun the whole experiment after an invalid trial.
+
+### Comparing fixed-duration workloads
+
+For the same reading, browsing, video, coding or mission protocol above,
+record start and end Unix seconds with `date +%s`. Choose 3–8 independent,
+nonoverlapping A/B pairs of equal duration (prefer 600 seconds). Alternate
+order, leaving a cooldown between windows. Always supply A first even when
+measured second. Substitute actual epochs in this example.
+
+```bash
+python3 scripts/m2air-trials.py compare \
+  --pair "$a1_start:$a1_end" "$b1_start:$b1_end" \
+  --pair "$a2_start:$a2_end" "$b2_start:$b2_end" \
+  --pair "$a3_start:$a3_end" "$b3_start:$b3_end"
+```
+
+The comparison reads local SQLite samples, checks power, profile, CPU
+caps, peripherals, display and keyboard levels, and requires one revision
+per side. Check workload identity, latency, throughput and thermal state
+separately. For varying completion times compare energy per completed task
+with `m2air-bench exec` instead. Sampled Wh covers only observed intervals.
+Both commands use approximate paired Student t 95% intervals for differences
+across rounds or workload pairs. These intervals assume independent pairs,
+are per comparison, and do not account for systematic bias or correlated
+background activity. Treat three rounds as exploratory.
+
+### Power controls and build placement
+
+After activation check both services with
+`systemctl --user is-active m2air-light m2air-telemetry`.
+A mode of auto in `m2air-light status` alone does not establish that
+the daemon is running. To learn a correction select `m2air-light manual`,
+set a comfortable level with the panel awake and run `m2air-light learn`.
+Corrections are bounded to 25 points and saved separately for AC and
+battery. Use `m2air-light offset 0` to clear both. Learning never uses idle
+dimming as training data. The optional profile trial now counts suspended
+time toward its deadline, checks each interval and uses a three-point
+exit band around the Endurance transition.
+
+Run `scripts/m2air-build-trial.sh local 201 lean` and
+`scripts/m2air-build-trial.sh spark 202 lean` on AC first. The spark
+trial uses the NixOS machine list only. Check it names just the intended
+Spark and verify builder identity in the Nix log before attributing results.
+Use rust for App Nap, app for the power package and its tests, or cpu
+for the synthetic control. The remote mode permits all configured builders.
+Remote trials deliberately disallow a local build. They do not change
+normal rebuild fallback. Use fresh IDs, then repeat IDs to measure cache hits.
+Reject mixed power states and failed or interrupted runs. Link counter deltas
+include other network traffic. Neither those nor closure sizes measure
+the exact stream sent by Nix. Avoid extrapolating from a tiny cached output
+to a cold system rebuild.
